@@ -8,26 +8,33 @@
 
 ## 快速开始
 
-一行命令（默认装到 `%LOCALAPPDATA%\VODKA`，自动挑下载通道、自动补 tools 脚本）：
+一行命令（**默认不装 C 盘**：自动挑 C 盘以外剩余空间最大的固定磁盘，装到 `<盘符>:\VODKA`）：
 
 ```powershell
 iwr -useb https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/install.ps1 | iex
 ```
 
-需要自定义目录、镜像或 `-Insecure` 时，克隆后用参数跑：
+默认目录规则：
+
+- 在 `DriveType=3`（本地固定磁盘）里排除 `C:`，再筛掉剩余空间不足 20 GB 的盘；
+- 剩下的按剩余空间从大到小排序，取第一个，装到 `<盘符>:\VODKA`（例如 `E:\VODKA`）；
+- 一个符合条件的盘都没有 → 直接报错并提示用 `-InstallDir` 指定，**不会偷偷装回 C 盘**。
+
+需要指定目录、镜像或本机有 TLS 拦截时，克隆后用参数跑：
+
 ```powershell
 git clone https://github.com/P78RMN4/vodka-installer.git
 cd vodka-installer
-.\install.ps1 -InstallDir 'D:\VODKA'
+.\install.ps1 -InstallDir 'D:\VODKA' -Insecure
 ```
 
-装完双击 `D:\VODKA\vodka-launcher.exe` 即可。
+装完双击目标目录里的 `vodka-launcher.exe` 即可。
 
 ### 参数
 
 | 参数 | 说明 |
 | --- | --- |
-| `-InstallDir <path>` | 安装目录，默认 `%LOCALAPPDATA%\VODKA`。**不要放在游戏目录里** |
+| `-InstallDir <path>` | 指定安装目录，**给了就按它装**（支持相对路径）。不给则按上面的规则自动选非 C 盘。**不要放在游戏目录里** |
 | `-Version <tag>` | 安装的版本，默认 `v0.5.5`，可改成上游任意 tag |
 | `-Mirror <url>` | 指定镜像前缀，如 `https://ghfast.top/`；不给则自动测速挑一个 |
 | `-Components <list>` | 只装部分运行库，如 `-Components D3D12,DLSS,SDL3` |
@@ -39,9 +46,10 @@ cd vodka-installer
 
 1. 检查系统位数与 NVIDIA 显卡；
 2. 自动挑一个可用下载通道（直连 GitHub / ghfast / ghproxy / gh-proxy）；
-3. 下载 `vodka-win64.zip` + `SHA256SUMS.txt`，**比对 SHA-256 后**才解压；
-4. 调 `tools/get-runtimes-local.ps1` 装齐运行库：D3D12 Agility 1.620.2、DLSS 310.9.16、DLSS RR、Streamline 2.14.16、MFG-Unlocker 1.7.3、FSR SDK 2.4.0、XeSS 3.0.2、SDL3 3.4.20，每个文件都按上游摘要 + Authenticode 签名校验；
-5. 修正启动器要求的 `LICENSE.txt`（SDL3）。
+3. 确定安装目录（指定优先，否则自动选非 C 盘）并检查剩余空间；
+4. 下载 `vodka-win64.zip` + `SHA256SUMS.txt`，**比对 SHA-256 后**才解压；
+5. 调 `tools/get-runtimes-local.ps1` 装齐运行库：D3D12 Agility 1.620.2、DLSS 310.9.16、DLSS RR、Streamline 2.14.16、MFG-Unlocker 1.7.3、FSR SDK 2.4.0、XeSS 3.0.2、SDL3 3.4.20，每个文件都按上游摘要 + Authenticode 签名校验；
+6. 修正启动器要求的 `LICENSE.txt`（SDL3）。
 
 ---
 
@@ -68,6 +76,9 @@ cd vodka-installer
 
 **没装 curl**
 脚本会退回 `Invoke-WebRequest`，此时 `-Insecure` 不生效（.NET 走系统证书链），请先修证书或装 curl。
+
+**只有一块 C 盘 / 想装回 C 盘**
+自动规则不会选 C 盘，此时脚本会报错停下。确实只有 C 盘就显式给路径：`-InstallDir 'C:\VODKA'`；也可以先插一块移动硬盘（非 `DriveType=3` 的盘不参与自动选择，需要显式指定）。
 
 **显卡要求**
 上游只支持 NVIDIA RTX（需要 D3D12 + Shader Model 6.6 + Resource Binding Tier 3）。AMD 用 [LarpCity 的 AMD 构建](https://github.com/larpcity/larp/releases)。

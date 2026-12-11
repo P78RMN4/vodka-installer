@@ -9,10 +9,11 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\install.ps1
+    # 不给 -InstallDir 时自动选 C 盘以外剩余空间最大的磁盘，装到 <盘符>:\VODKA
 
 .EXAMPLE
-    # 自定义目录 + 指定镜像 + 本机有 TLS 拦截（如 Watt Toolkit）时加 -Insecure
-    .\install.ps1 -InstallDir 'D:\VODKA' -Mirror 'https://ghfast.top/' -Insecure
+    # 指定目录 + 指定镜像 + 本机有 TLS 拦截（如 Watt Toolkit）时加 -Insecure
+    .\install.ps1 -InstallDir 'D:\Games\VODKA' -Mirror 'https://ghfast.top/' -Insecure
 
 .NOTES
     GPL-3.0-or-later 的 VODKA 由 skuza 发布：https://github.com/skuza-oss/vodka
@@ -20,7 +21,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'VODKA'),
+    [string]$InstallDir,
     [string]$Version = 'v0.5.5',
     [string]$Mirror,
     [ValidateSet('D3D12', 'DLSS', 'DLSSRR', 'DLSSINT8', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3')]
@@ -93,6 +94,40 @@ Write-Step '选择下载通道'
 $mirror = Resolve-Mirror
 $label = if ($mirror) { $mirror } else { '直连 GitHub' }
 Write-Ok "使用：$label"
+
+# ---------- 确定安装目录 ----------
+function Get-DefaultInstallDir {
+    # 默认不装 C 盘：在所有固定磁盘里挑 C 盘以外、剩余空间最大的那个，装到 <盘符>:\VODKA
+    $candidates = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction SilentlyContinue |
+        Where-Object { $_.DeviceID -ne 'C:' -and $_.FreeSpace -gt 20GB } |
+        Sort-Object FreeSpace -Descending
+    if ($candidates) { return (Join-Path ($candidates[0].DeviceID + '\') 'VODKA') }
+    return $null
+}
+
+Write-Step '确定安装目录'
+$auto = -not $InstallDir
+if ($auto) {
+    $InstallDir = Get-DefaultInstallDir
+    if (-not $InstallDir) {
+        Write-Warn '未找到 C 盘以外且剩余空间 >20 GB 的固定磁盘。'
+        Write-Warn '请用 -InstallDir 指定路径（如 -InstallDir D:\VODKA），或自行加盘。'
+        throw '没有可用的非 C 盘安装位置。'
+    }
+    Write-Ok "自动选择：$InstallDir"
+}
+else {
+    $InstallDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallDir)
+    Write-Ok "指定目录：$InstallDir"
+}
+$parent = Split-Path -Parent $InstallDir
+if ($parent -and -not (Test-Path $parent)) { throw "上级目录不存在：$parent" }
+$vol = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$($InstallDir.Substring(0,2))'" -ErrorAction SilentlyContinue
+if ($vol) {
+    $freeGb = [Math]::Round($vol.FreeSpace / 1GB, 1)
+    Write-Ok ("所在磁盘 {0} 剩余 {1} GB" -f $vol.DeviceID, $freeGb)
+    if ($freeGb -lt 3) { Write-Warn '剩余空间不足 3 GB，安装运行库可能失败。' }
+}
 
 # ---------- 下载发布包 ----------
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
