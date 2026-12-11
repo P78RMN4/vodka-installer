@@ -6,6 +6,9 @@
 .DESCRIPTION
     本仓库不打包任何二进制、不包含任何游戏文件，只提供自动化脚本。
     所有文件都从上游官方地址下载，并按上游固定的 SHA-256 摘要逐一校验后才写入磁盘。
+    装完会写启动器初始配置：界面语言（默认中文）、本体路径，以及把 Data / Cache 目录
+    指向安装目录下的 data\ 与 cache\（默认行为，可用 -KeepDefaultDataDirs 关掉）；
+    游戏目录一律留空，由用户首次启动时自己添加。
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\install.ps1
@@ -18,6 +21,10 @@
 .EXAMPLE
     # 想让用户重新挑游戏目录 / 换界面语言（-ResetGameDir 会清空已记住的 gameDir）
     .\install.ps1 -ResetGameDir -LauncherLanguage zh-CN
+
+.EXAMPLE
+    # 数据与缓存仍留在系统默认位置（不放进安装目录）
+    .\install.ps1 -KeepDefaultDataDirs
 
 .NOTES
     GPL-3.0-or-later 的 VODKA 由 skuza 发布：https://github.com/skuza-oss/vodka
@@ -36,7 +43,8 @@ param(
     [switch]$KeepArchive,
     [string]$LauncherLanguage = 'zh-CN',
     [switch]$SkipLauncherConfig,
-    [switch]$ResetGameDir
+    [switch]$ResetGameDir,
+    [switch]$KeepDefaultDataDirs
 )
 
 if ($Full -and $Components -notcontains 'DLSSINT8') { $Components = $Components + 'DLSSINT8' }
@@ -196,9 +204,24 @@ if (-not (Test-Path $lic) -and (Test-Path $sdlLic)) {
 
 if (-not $KeepArchive) { Remove-Item $archive -Force -ErrorAction SilentlyContinue }
 
-# ---------- 启动器初始配置：中文界面，但绝不代填游戏目录 ----------
+# ---------- 启动器初始配置：中文界面 + data/cache 放进安装目录，但绝不代填游戏目录 ----------
+function Set-JsonProp {
+    param($Object, [string]$Name, $Value)
+    if ($Object.PSObject.Properties.Name -contains $Name) { $Object.$Name = $Value }
+    else { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force }
+}
+
+if ($KeepDefaultDataDirs) {
+    $seedDataDir = ''
+    $seedCacheDir = ''
+}
+else {
+    $seedDataDir = Join-Path $InstallDir 'data'
+    $seedCacheDir = Join-Path $InstallDir 'cache'
+}
+
 if ($SkipLauncherConfig) {
-    Write-Warn '已按 -SkipLauncherConfig 跳过启动器配置写入（语言将跟随系统/启动器默认）。'
+    Write-Warn '已按 -SkipLauncherConfig 跳过启动器配置写入（语言、数据/缓存目录都跟随启动器默认）。'
 }
 else {
     Write-Step '写入启动器初始配置（中文界面，游戏目录留空）'
@@ -207,28 +230,51 @@ else {
     New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     if (Test-Path $cfgPath) {
-        # 已有配置：只改 language（和按需清空 gameDir），其余字段一律不动
+        # 已有配置：只改 language / dataDir / cacheDir（和按需清空 gameDir），其余字段一律不动
         try { $cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json }
         catch { throw "现有启动器配置无法解析，请先备份或删除：$cfgPath" }
-        if ($cfg.PSObject.Properties.Name -contains 'language') { $cfg.language = $LauncherLanguage }
-        else { $cfg | Add-Member -NotePropertyName language -NotePropertyValue $LauncherLanguage -Force }
-        if ($ResetGameDir -and $cfg.PSObject.Properties.Name -contains 'paths' -and $cfg.paths) {
-            $cfg.paths.gameDir = ''
+        Set-JsonProp -Object $cfg -Name 'language' -Value $LauncherLanguage
+        if ($cfg.PSObject.Properties.Name -notcontains 'paths' -or -not $cfg.paths) {
+            Set-JsonProp -Object $cfg -Name 'paths' -Value ([pscustomobject]@{})
         }
+        Set-JsonProp -Object $cfg.paths -Name 'dataDir' -Value $seedDataDir
+        Set-JsonProp -Object $cfg.paths -Name 'cacheDir' -Value $seedCacheDir
+        if ($ResetGameDir) { Set-JsonProp -Object $cfg.paths -Name 'gameDir' -Value '' }
         [IO.File]::WriteAllText($cfgPath, ($cfg | ConvertTo-Json -Depth 20), $utf8)
-        if ($ResetGameDir) { Write-Ok "已更新现有配置：language=$LauncherLanguage，gameDir 已清空" }
-        else { Write-Ok "已更新现有配置：language=$LauncherLanguage（保留原有游戏目录）" }
+        $tail = if ($ResetGameDir) { 'gameDir 已清空' } else { '保留原有游戏目录' }
+        Write-Ok "已更新现有配置：language=$LauncherLanguage，$tail"
     }
     else {
         $seed = [pscustomobject]@{
             language = $LauncherLanguage
             paths    = [pscustomobject]@{
-                gameDir = ''                                  # 留空 = 由用户首次启动时手动选择
-                larpExe = (Join-Path $InstallDir 'vodka.exe') # 只告诉启动器本体在哪，不涉及游戏
+                gameDir  = ''                                  # 留空 = 由用户首次启动时手动选择
+                larpExe  = (Join-Path $InstallDir 'vodka.exe') # 只告诉启动器本体在哪，不涉及游戏
+                dataDir  = $seedDataDir                        # 存档/设置落在安装目录里
+                cacheDir = $seedCacheDir                       # 着色器与管线缓存落在安装目录里
             }
         }
         [IO.File]::WriteAllText($cfgPath, ($seed | ConvertTo-Json -Depth 5), $utf8)
         Write-Ok "已创建配置：language=$LauncherLanguage，gameDir 留空"
+    }
+
+    if ($KeepDefaultDataDirs) {
+        Write-Ok 'Data / Cache 保持启动器默认位置（%LOCALAPPDATA%\larp\ 及启动器数据目录）'
+    }
+    else {
+        foreach ($d in @($seedDataDir, $seedCacheDir)) {
+            New-Item -ItemType Directory -Force -Path $d | Out-Null
+        }
+        Write-Ok "Data directory：$seedDataDir"
+        Write-Ok "Cache directory：$seedCacheDir"
+        # 旧位置有数据时只提示，不擅自搬动
+        $oldData = Join-Path $cfgDir 'data'
+        $oldCache = Join-Path $cfgDir 'cache'
+        if ((Test-Path $oldData) -or (Test-Path $oldCache)) {
+            Write-Warn '检测到旧位置仍有数据（存档 / 着色器缓存），未自动迁移。需要的话手动搬：'
+            if (Test-Path $oldData) { Write-Warn ("    robocopy `"{0}`" `"{1}`" /E /MOVE" -f $oldData, $seedDataDir) }
+            if (Test-Path $oldCache) { Write-Warn ("    robocopy `"{0}`" `"{1}`" /E /MOVE" -f $oldCache, $seedCacheDir) }
+        }
     }
     Write-Warn '游戏目录不会被写入，请在启动器开始界面里手动选择。'
 }
@@ -237,6 +283,8 @@ Write-Step '完成'
 Write-Host @"
 安装位置：$InstallDir
 界面语言：$LauncherLanguage（配置：$env:APPDATA\app.skuza.vodka\launcher-config.json）
+数据目录：$(if($KeepDefaultDataDirs){'启动器默认位置'}else{$seedDataDir})
+缓存目录：$(if($KeepDefaultDataDirs){'启动器默认位置'}else{$seedCacheDir})
 游戏目录：未设置 —— 这次故意不替你填，由你自己在启动器里加。
 
 必须手动做的第一步（别跳过）：
@@ -249,6 +297,7 @@ Write-Host @"
 
 想换界面语言：设置 → 语言；或重跑 install.ps1 加 -LauncherLanguage en-US
 想重新选游戏目录：重跑 install.ps1 加 -ResetGameDir（会清空已记住的目录）
+想把数据/缓存放回系统默认：重跑 install.ps1 加 -KeepDefaultDataDirs
 
 注意：本仓库与脚本不提供任何游戏文件，也不提供盗版资源。
 "@ -ForegroundColor Gray

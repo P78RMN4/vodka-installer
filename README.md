@@ -42,6 +42,7 @@ cd vodka-installer
 | `-SkipRuntimes` | 只装主体，不下载运行库 |
 | `-Full` | 额外安装 DLSS INT8（`dlssg_sm86`，第三方 SM86 帧生成方案）。默认不装，见下方说明 |
 | `-LauncherLanguage <code>` | 写入启动器的界面语言，默认 `zh-CN`（中文）；想用英文给 `en-US`，其他见 `licenses` 里启动器支持的语言 |
+| `-KeepDefaultDataDirs` | **不**把 Data / Cache 放进安装目录，仍用启动器默认位置（默认是把它们放进 `<安装目录>\data` 与 `<安装目录>\cache`，见下节） |
 | `-ResetGameDir` | 清空启动器已记住的游戏目录，让下次启动重新选（**只在你想重置时用**，不给则保留原有目录） |
 | `-SkipLauncherConfig` | 完全不碰 `launcher-config.json`，语言跟随系统/启动器默认 |
 | `-KeepArchive` | 保留下载的 `vodka-win64.zip` |
@@ -54,7 +55,32 @@ cd vodka-installer
 4. 下载 `vodka-win64.zip` + `SHA256SUMS.txt`，**比对 SHA-256 后**才解压；
 5. 调 `tools/get-runtimes-local.ps1` 装齐运行库：D3D12 Agility 1.620.2、DLSS 310.9.16、DLSS RR、Streamline 2.14.16、MFG-Unlocker 1.7.3、FSR SDK 2.4.0、XeSS 3.0.2、SDL3 3.4.20，每个文件都按上游摘要 + Authenticode 签名校验；
 6. 修正启动器要求的 `LICENSE.txt`（SDL3）；
-7. 写启动器初始配置：**只写界面语言（默认中文）和 `larpExe` 本体路径，`gameDir` 一律留空**。
+7. 写启动器初始配置：**只写界面语言（默认中文）和 `larpExe` 本体路径，`gameDir` 一律留空**，并把 Data / Cache 目录指向 `<安装目录>\data` 与 `<安装目录>\cache`。
+
+---
+
+## Data / Cache 目录放进安装目录
+
+安装器默认把启动器的两个目录都挂到安装目录下，整个安装自包含、可整包搬走：
+
+| 启动器字段 | 默认值 | 里面是什么 | 体积 |
+| --- | --- | --- | --- |
+| Data directory | `<安装目录>\data` | 存档、游戏设置、菜单样式、存储数据 | 几十 MB（存档最重要） |
+| Cache directory | `<安装目录>\cache` | 着色器与管线缓存（第一次进游戏会重建） | 实测可达 5–6 GB |
+
+这样做的理由：缓存几个 G 全塞在 C 盘 `%LOCALAPPDATA%` 里，装完就吃掉系统盘；放进安装目录则可以跟着 VODKA 一起放在数据盘、一起备份、一起删。
+
+- 两个目录安装器会**自动创建**；启动器重启后会读配置里的值，界面里「设置」的路径框也会显示成这两个路径；
+- **想改回启动器默认位置**：`install.ps1 -KeepDefaultDataDirs`（会把 `dataDir` / `cacheDir` 清空，交还给启动器自己决定）；
+- **旧数据要搬过去**（存档在旧位置时务必搬，否则等于新开档）：
+
+```powershell
+robocopy "$env:APPDATA\app.skuza.vodka\data"  "E:\VODKA\data"  /E /MOVE
+robocopy "$env:APPDATA\app.skuza.vodka\cache" "E:\VODKA\cache" /E /MOVE
+```
+
+- 安装器只提示、**不会自动迁移**——搬 5 GB 数据和搬存档是两种后果，交给你决定；
+- 写配置前请先关掉启动器，否则启动器退出时会用内存里的旧配置覆盖回去。
 
 ---
 
@@ -72,7 +98,12 @@ cd vodka-installer
 ```json
 {
   "language": "zh-CN",
-  "paths": { "gameDir": "", "larpExe": "<安装目录>\\vodka.exe" }
+  "paths": {
+    "gameDir": "",
+    "larpExe": "<安装目录>\\vodka.exe",
+    "dataDir": "<安装目录>\\data",
+    "cacheDir": "<安装目录>\\cache"
+  }
 }
 ```
 
@@ -114,6 +145,12 @@ cd vodka-installer
 **装完启动器里没有游戏目录**
 这是设计如此。安装器只写 `language` 与 `larpExe`，`paths.gameDir` 永远是空字符串，等你第一次启动时自己点「选择目录」。想重新清空就用 `-ResetGameDir`。
 
+**`cache` 目录占了五六个 G，能删吗**
+能。它只是着色器/管线缓存，删了下次进游戏会重新编译（首次进游戏多等几分钟）。别删 `data` —— 存档、设置都在里面。
+
+**重装 / 升级会不会冲掉存档**
+不会。`Expand-Archive` 只覆盖 zip 里存在的文件，而 `data\`、`cache\` 不在发布包里，所以重跑 `install.ps1` 不会碰它们。但**不要让 `-InstallDir` 指到一个会被整个删掉的临时目录**，也不要手动删安装目录。
+
 **没装 curl**
 脚本会退回 `Invoke-WebRequest`，此时 `-Insecure` 不生效（.NET 走系统证书链），请先修证书或装 curl。
 
@@ -148,4 +185,4 @@ NOTICE.md                       第三方组件与许可说明
 
 One-command installer for [VODKA](https://github.com/skuza-oss/vodka) on Windows x64. No binaries are hosted here — everything is fetched from official upstream URLs and verified against pinned SHA-256 digests. Use `-Insecure` only if a local TLS-intercepting proxy (Watt Toolkit, etc.) breaks certificate validation.
 
-The installer never sets a game path: it only seeds the launcher config with `language` (default `zh-CN`) and `paths.larpExe`, leaving `paths.gameDir` empty so you pick your own game folder on first launch. `-LauncherLanguage en-US` switches the UI to English, `-ResetGameDir` clears a remembered folder, `-SkipLauncherConfig` leaves the config untouched. You must own a legitimate copy of the game; no game files are provided.
+The installer never sets a game path: it only seeds the launcher config with `language` (default `zh-CN`), `paths.larpExe`, and both `paths.dataDir` / `paths.cacheDir` pointing inside the install directory (`<install>\data`, `<install>\cache`) so saves and the multi-GB shader cache stay off the system drive. `-KeepDefaultDataDirs` keeps the launcher defaults instead. `-LauncherLanguage en-US` switches the UI to English, `-ResetGameDir` clears a remembered folder, `-SkipLauncherConfig` leaves the config untouched. You must own a legitimate copy of the game; no game files are provided.
