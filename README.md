@@ -28,7 +28,7 @@ cd vodka-installer
 .\install.ps1 -InstallDir 'D:\VODKA' -Insecure
 ```
 
-装完双击目标目录里的 `vodka-launcher.exe` 即可。
+装完双击目标目录里的 `vodka-launcher.exe`，**然后在开始界面里自己添加游戏目录**（安装器不会替你填任何游戏路径，见下一节）。
 
 ### 参数
 
@@ -41,6 +41,9 @@ cd vodka-installer
 | `-Insecure` | 本机 TLS 被本地代理（Watt Toolkit / Steam++ 等）重签时加这个，跳过证书吊销校验，哈希校验照旧 |
 | `-SkipRuntimes` | 只装主体，不下载运行库 |
 | `-Full` | 额外安装 DLSS INT8（`dlssg_sm86`，第三方 SM86 帧生成方案）。默认不装，见下方说明 |
+| `-LauncherLanguage <code>` | 写入启动器的界面语言，默认 `zh-CN`（中文）；想用英文给 `en-US`，其他见 `licenses` 里启动器支持的语言 |
+| `-ResetGameDir` | 清空启动器已记住的游戏目录，让下次启动重新选（**只在你想重置时用**，不给则保留原有目录） |
+| `-SkipLauncherConfig` | 完全不碰 `launcher-config.json`，语言跟随系统/启动器默认 |
 | `-KeepArchive` | 保留下载的 `vodka-win64.zip` |
 
 安装过程会做这些事：
@@ -50,7 +53,34 @@ cd vodka-installer
 3. 确定安装目录（指定优先，否则自动选非 C 盘）并检查剩余空间；
 4. 下载 `vodka-win64.zip` + `SHA256SUMS.txt`，**比对 SHA-256 后**才解压；
 5. 调 `tools/get-runtimes-local.ps1` 装齐运行库：D3D12 Agility 1.620.2、DLSS 310.9.16、DLSS RR、Streamline 2.14.16、MFG-Unlocker 1.7.3、FSR SDK 2.4.0、XeSS 3.0.2、SDL3 3.4.20，每个文件都按上游摘要 + Authenticode 签名校验；
-6. 修正启动器要求的 `LICENSE.txt`（SDL3）。
+6. 修正启动器要求的 `LICENSE.txt`（SDL3）；
+7. 写启动器初始配置：**只写界面语言（默认中文）和 `larpExe` 本体路径，`gameDir` 一律留空**。
+
+---
+
+## 首次启动：游戏目录由你自己添加
+
+安装器不预设、不猜、不写入任何游戏路径。装完打开启动器是这样的：
+
+1. 双击 `<安装目录>\vodka-launcher.exe`。**必须双击或从该目录启动**——从别的目录用命令行拉起（例如不带工作目录的 `Start-Process`）它会在几百毫秒内静默退出，退出码还是 0，看着像崩溃其实不是；
+2. 开始界面上点「选择目录 / 浏览」，指到你**自己合法持有**的游戏根目录（目录里应有 `game_scarlett_master.exe`）；
+3. 跑一遍「电脑检查」，点「应用全部建议」（运行库已装好，这里通常 9/9 verified）；
+4. 回「开始游戏」。
+
+配置文件在 `%APPDATA%\app.skuza.vodka\launcher-config.json`。安装器写进去的只有：
+
+```json
+{
+  "language": "zh-CN",
+  "paths": { "gameDir": "", "larpExe": "<安装目录>\\vodka.exe" }
+}
+```
+
+`gameDir` 为空即“还没选目录”，启动器会自己补齐其余默认值（档位、主题等），你选的目录由启动器自己写回这个文件。
+
+- **想换界面语言**：启动器里「设置 → 语言」，或重跑 `install.ps1 -LauncherLanguage en-US`；
+- **想重新选目录**：启动器里改，或重跑 `install.ps1 -ResetGameDir`，或直接删掉上面的 `launcher-config.json`；
+- **不想被写任何配置**：`-SkipLauncherConfig`。
 
 ---
 
@@ -74,6 +104,15 @@ cd vodka-installer
 
 **启动器报 `SDL3 … Missing: LICENSE.txt`**
 启动器校验的是根目录 `LICENSE.txt`，而上游脚本把同一份文本存成 `sdl3-license.txt`。安装器已自动补上；如果手工装过，复制一份改名即可。
+
+**启动器一闪就退出，什么都不提示**
+多半是**启动时的工作目录不对**。从别的目录用命令行拉起（`Start-Process` 不带 `-WorkingDirectory`）会让它几毫秒内以退出码 0 结束，日志里什么也没有。解决：双击 exe，或 `Start-Process -FilePath 'E:\VODKA\vodka-launcher.exe' -WorkingDirectory 'E:\VODKA'`。
+
+**界面是英文 / 想改成中文**
+安装器默认就把 `language` 写成 `zh-CN`。如果改过：启动器里「设置 → 语言」，或重跑 `install.ps1 -LauncherLanguage zh-CN`。若之前用过 `-SkipLauncherConfig`，则语言跟随系统区域设置。
+
+**装完启动器里没有游戏目录**
+这是设计如此。安装器只写 `language` 与 `larpExe`，`paths.gameDir` 永远是空字符串，等你第一次启动时自己点「选择目录」。想重新清空就用 `-ResetGameDir`。
 
 **没装 curl**
 脚本会退回 `Invoke-WebRequest`，此时 `-Insecure` 不生效（.NET 走系统证书链），请先修证书或装 curl。
@@ -107,4 +146,6 @@ NOTICE.md                       第三方组件与许可说明
 
 ## English
 
-One-command installer for [VODKA](https://github.com/skuza-oss/vodka) on Windows x64. No binaries are hosted here — everything is fetched from official upstream URLs and verified against pinned SHA-256 digests. Use `-Insecure` only if a local TLS-intercepting proxy (Watt Toolkit, etc.) breaks certificate validation. You must own a legitimate copy of the game; no game files are provided.
+One-command installer for [VODKA](https://github.com/skuza-oss/vodka) on Windows x64. No binaries are hosted here — everything is fetched from official upstream URLs and verified against pinned SHA-256 digests. Use `-Insecure` only if a local TLS-intercepting proxy (Watt Toolkit, etc.) breaks certificate validation.
+
+The installer never sets a game path: it only seeds the launcher config with `language` (default `zh-CN`) and `paths.larpExe`, leaving `paths.gameDir` empty so you pick your own game folder on first launch. `-LauncherLanguage en-US` switches the UI to English, `-ResetGameDir` clears a remembered folder, `-SkipLauncherConfig` leaves the config untouched. You must own a legitimate copy of the game; no game files are provided.

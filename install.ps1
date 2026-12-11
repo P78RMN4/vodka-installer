@@ -15,6 +15,10 @@
     # 指定目录 + 指定镜像 + 本机有 TLS 拦截（如 Watt Toolkit）时加 -Insecure
     .\install.ps1 -InstallDir 'D:\Games\VODKA' -Mirror 'https://ghfast.top/' -Insecure
 
+.EXAMPLE
+    # 想让用户重新挑游戏目录 / 换界面语言（-ResetGameDir 会清空已记住的 gameDir）
+    .\install.ps1 -ResetGameDir -LauncherLanguage zh-CN
+
 .NOTES
     GPL-3.0-or-later 的 VODKA 由 skuza 发布：https://github.com/skuza-oss/vodka
     本脚本仅为安装器，与该项目无隶属关系。
@@ -29,7 +33,10 @@ param(
     [switch]$SkipRuntimes,
     [switch]$Full,
     [switch]$Insecure,
-    [switch]$KeepArchive
+    [switch]$KeepArchive,
+    [string]$LauncherLanguage = 'zh-CN',
+    [switch]$SkipLauncherConfig,
+    [switch]$ResetGameDir
 )
 
 if ($Full -and $Components -notcontains 'DLSSINT8') { $Components = $Components + 'DLSSINT8' }
@@ -189,15 +196,59 @@ if (-not (Test-Path $lic) -and (Test-Path $sdlLic)) {
 
 if (-not $KeepArchive) { Remove-Item $archive -Force -ErrorAction SilentlyContinue }
 
+# ---------- 启动器初始配置：中文界面，但绝不代填游戏目录 ----------
+if ($SkipLauncherConfig) {
+    Write-Warn '已按 -SkipLauncherConfig 跳过启动器配置写入（语言将跟随系统/启动器默认）。'
+}
+else {
+    Write-Step '写入启动器初始配置（中文界面，游戏目录留空）'
+    $cfgDir = Join-Path $env:APPDATA 'app.skuza.vodka'
+    $cfgPath = Join-Path $cfgDir 'launcher-config.json'
+    New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    if (Test-Path $cfgPath) {
+        # 已有配置：只改 language（和按需清空 gameDir），其余字段一律不动
+        try { $cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+        catch { throw "现有启动器配置无法解析，请先备份或删除：$cfgPath" }
+        if ($cfg.PSObject.Properties.Name -contains 'language') { $cfg.language = $LauncherLanguage }
+        else { $cfg | Add-Member -NotePropertyName language -NotePropertyValue $LauncherLanguage -Force }
+        if ($ResetGameDir -and $cfg.PSObject.Properties.Name -contains 'paths' -and $cfg.paths) {
+            $cfg.paths.gameDir = ''
+        }
+        [IO.File]::WriteAllText($cfgPath, ($cfg | ConvertTo-Json -Depth 20), $utf8)
+        if ($ResetGameDir) { Write-Ok "已更新现有配置：language=$LauncherLanguage，gameDir 已清空" }
+        else { Write-Ok "已更新现有配置：language=$LauncherLanguage（保留原有游戏目录）" }
+    }
+    else {
+        $seed = [pscustomobject]@{
+            language = $LauncherLanguage
+            paths    = [pscustomobject]@{
+                gameDir = ''                                  # 留空 = 由用户首次启动时手动选择
+                larpExe = (Join-Path $InstallDir 'vodka.exe') # 只告诉启动器本体在哪，不涉及游戏
+            }
+        }
+        [IO.File]::WriteAllText($cfgPath, ($seed | ConvertTo-Json -Depth 5), $utf8)
+        Write-Ok "已创建配置：language=$LauncherLanguage，gameDir 留空"
+    }
+    Write-Warn '游戏目录不会被写入，请在启动器开始界面里手动选择。'
+}
+
 Write-Step '完成'
 Write-Host @"
 安装位置：$InstallDir
+界面语言：$LauncherLanguage（配置：$env:APPDATA\app.skuza.vodka\launcher-config.json）
+游戏目录：未设置 —— 这次故意不替你填，由你自己在启动器里加。
 
-下一步：
+必须手动做的第一步（别跳过）：
   1. 双击 $InstallDir\vodka-launcher.exe
-  2. 「游戏与路径」指向你自己合法持有的游戏目录（含 game_scarlett_master.exe）
-  3. 首次启动跑一遍「电脑检查」，点「应用全部建议」
-  4. 回到「开始游戏」，建议 RTX 3070 8GB：series-s + upscaler=dlss/quality + frame_generator=dlss/2x
+     （一定要双击或从该目录启动；从别的目录用命令行拉起会立刻静默退出）
+  2. 在开始界面点「选择目录 / 浏览」，指向你自己合法持有的游戏目录
+     （该目录里要有 game_scarlett_master.exe）
+  3. 选完后跑一遍「电脑检查」，点「应用全部建议」
+  4. 回「开始游戏」，RTX 3070 8GB 建议：series-s + upscaler=dlss/quality + frame_generator=dlss/2x
+
+想换界面语言：设置 → 语言；或重跑 install.ps1 加 -LauncherLanguage en-US
+想重新选游戏目录：重跑 install.ps1 加 -ResetGameDir（会清空已记住的目录）
 
 注意：本仓库与脚本不提供任何游戏文件，也不提供盗版资源。
 "@ -ForegroundColor Gray
