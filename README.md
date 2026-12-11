@@ -8,14 +8,15 @@
 
 ## 快速开始
 
+一行命令（默认装到 `%LOCALAPPDATA%\VODKA`，自动挑下载通道、自动补 tools 脚本）：
+
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+iwr -useb https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/install.ps1 | iex
 ```
 
-默认装到 `%LOCALAPPDATA%\VODKA`。也可以先下载仓库再本地跑：
-
+需要自定义目录、镜像或 `-Insecure` 时，克隆后用参数跑：
 ```powershell
-git clone https://github.com/<you>/vodka-installer.git
+git clone https://github.com/P78RMN4/vodka-installer.git
 cd vodka-installer
 .\install.ps1 -InstallDir 'D:\VODKA'
 ```
@@ -29,6 +30,7 @@ cd vodka-installer
 | `-InstallDir <path>` | 安装目录，默认 `%LOCALAPPDATA%\VODKA`。**不要放在游戏目录里** |
 | `-Version <tag>` | 安装的版本，默认 `v0.5.5`，可改成上游任意 tag |
 | `-Mirror <url>` | 指定镜像前缀，如 `https://ghfast.top/`；不给则自动测速挑一个 |
+| `-Components <list>` | 只装部分运行库，如 `-Components D3D12,DLSS,SDL3` |
 | `-Insecure` | 本机 TLS 被本地代理（Watt Toolkit / Steam++ 等）重签时加这个，跳过证书吊销校验，哈希校验照旧 |
 | `-SkipRuntimes` | 只装主体，不下载运行库 |
 | `-KeepArchive` | 保留下载的 `vodka-win64.zip` |

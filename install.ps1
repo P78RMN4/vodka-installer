@@ -23,6 +23,8 @@ param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'VODKA'),
     [string]$Version = 'v0.5.5',
     [string]$Mirror,
+    [ValidateSet('D3D12', 'DLSS', 'DLSSRR', 'DLSSINT8', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3')]
+    [string[]]$Components = @('D3D12', 'DLSS', 'DLSSRR', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3'),
     [switch]$SkipRuntimes,
     [switch]$Insecure,
     [switch]$KeepArchive
@@ -32,6 +34,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Repo = 'skuza-oss/vodka'
 $BaseUrl = "https://github.com/$Repo/releases/download/$Version"
+$SelfRawBase = 'https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/tools'
 $MirrorCandidates = @('https://ghfast.top/', 'https://ghproxy.net/', 'https://gh-proxy.com/', '')
 
 function Write-Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
@@ -120,10 +123,20 @@ if ($SkipRuntimes) {
     Write-Warn '已按 -SkipRuntimes 跳过运行库安装。'
 }
 else {
-    Write-Step '安装并校验运行库（D3D12 / DLSS / Streamline / MFG / FSR / XeSS / SDL3）'
+    Write-Step '安装并校验运行库'
     $installer = Join-Path $PSScriptRoot 'tools\get-runtimes-local.ps1'
-    if (-not (Test-Path $installer)) { throw "缺少 $installer" }
-    $runtimeArgs = @{ Destination = $InstallDir; Mirror = $mirror }
+    if (-not (Test-Path $installer)) {
+        # 通过 `iwr ... | iex` 运行时没有脚本目录，先把两个 tools 脚本取到临时目录
+        Write-Ok '未检测到本地 tools 目录，自动拉取引导脚本'
+        $bootRoot = Join-Path $env:TEMP ('vodka-tools-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Force -Path (Join-Path $bootRoot 'tools') | Out-Null
+        foreach ($name in @('get-runtimes.ps1', 'get-runtimes-local.ps1')) {
+            $prefix = if ($mirror -and $MirrorCandidates.Count -gt 0) { $mirror } else { '' }
+            Invoke-Download -Url ($prefix + "$SelfRawBase/$name") -OutFile (Join-Path $bootRoot "tools\$name")
+        }
+        $installer = Join-Path $bootRoot 'tools\get-runtimes-local.ps1'
+    }
+    $runtimeArgs = @{ Destination = $InstallDir; Mirror = $mirror; Components = $Components }
     if ($Insecure) { $runtimeArgs['Insecure'] = $true }
     & $installer @runtimeArgs
 }
