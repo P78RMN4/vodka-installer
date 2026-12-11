@@ -1,0 +1,30 @@
+# NOTICE — 第三方组件与许可
+
+本仓库不包含下列任何二进制文件，安装脚本仅从上游官方地址下载并按上游固定摘要校验。
+以下信息用于说明各组件来源与许可，便于二次分发时判断合规性。
+
+## VODKA
+
+- 来源：https://github.com/skuza-oss/vodka
+- 许可：**GPL-3.0-or-later**
+- 注意：再分发其二进制时，必须同时提供该次构建的完整对应源码、构建脚本与着色器源码（GPLv3 §6）。
+
+## 运行库
+
+| 组件 | 版本 | 上游 | 许可与再分发限制 |
+| --- | --- | --- | --- |
+| Microsoft Direct3D 12 Agility SDK | 1.620.2 | NuGet `Microsoft.Direct3D.D3D12` | 微软允许随应用一起分发 `D3D12Core.dll` |
+| NVIDIA DLSS / DLSS RR | 310.9.16 | github.com/NVIDIA/DLSS | NVIDIA 专有许可，仅可随应用程序整体分发，不得单独镜像 |
+| NVIDIA Streamline | 2.14.16 | github.com/NVIDIA-RTX/Streamline | 同上，且需接受 NVIDIA RTX SDK 条款 |
+| NVIDIA Reflex / DLSS-G（Streamline 内） | 2.14.16 | 同上 | 同上 |
+| Universal MFG-Unlocker | 1.7.3 | github.com/dashdogy/MFG-Unlocker | MIT |
+| AMD FidelityFX SDK（FSR 升频 / 帧生成） | 2.4.0 | github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK | AMD FidelityFX 许可，允许随应用分发 |
+| Intel XeSS SDK | 3.0.2 | github.com/intel/xess | Intel 专有许可，仅可随应用程序分发 |
+| DLSS INT8 Accelerator（dlssg_sm86） | 0.4.3-bugfix2 | github.com/sdli1995/dlssg_for_sm86 | **仓库无许可声明**，默认保留所有权利，不应转载；内含重打包的 NVIDIA DLSS DLL |
+| SDL3 | 3.4.20 | github.com/libsdl-org/SDL | zlib 许可 |
+
+## 脚本
+
+- `tools/get-runtimes.ps1`：上游 VODKA 发布包内原样分发，版权归 skuza 及 VODKA 贡献者，GPL-3.0-or-later。
+- `install.ps1`、`tools/get-runtimes-local.ps1`：本仓库作者编写，MIT。
+- 本仓库不提供任何游戏文件、游戏资源、存档或破解内容；使用者须自备合法持有的游戏副本。

@@ -1,0 +1,6 @@
+# 本仓库不含任何二进制；安装产物与下载缓存一律不入库
+vodka-win64.zip
+SHA256SUMS.txt
+*.exe
+*.dll
+*.log
