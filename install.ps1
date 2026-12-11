@@ -27,9 +27,12 @@ param(
     [ValidateSet('D3D12', 'DLSS', 'DLSSRR', 'DLSSINT8', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3')]
     [string[]]$Components = @('D3D12', 'DLSS', 'DLSSRR', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3'),
     [switch]$SkipRuntimes,
+    [switch]$Full,
     [switch]$Insecure,
     [switch]$KeepArchive
 )
+
+if ($Full -and $Components -notcontains 'DLSSINT8') { $Components = $Components + 'DLSSINT8' }
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'

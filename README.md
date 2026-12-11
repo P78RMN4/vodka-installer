@@ -40,6 +40,7 @@ cd vodka-installer
 | `-Components <list>` | 只装部分运行库，如 `-Components D3D12,DLSS,SDL3` |
 | `-Insecure` | 本机 TLS 被本地代理（Watt Toolkit / Steam++ 等）重签时加这个，跳过证书吊销校验，哈希校验照旧 |
 | `-SkipRuntimes` | 只装主体，不下载运行库 |
+| `-Full` | 额外安装 DLSS INT8（`dlssg_sm86`，第三方 SM86 帧生成方案）。默认不装，见下方说明 |
 | `-KeepArchive` | 保留下载的 `vodka-win64.zip` |
 
 安装过程会做这些事：
@@ -79,6 +80,9 @@ cd vodka-installer
 
 **只有一块 C 盘 / 想装回 C 盘**
 自动规则不会选 C 盘，此时脚本会报错停下。确实只有 C 盘就显式给路径：`-InstallDir 'C:\VODKA'`；也可以先插一块移动硬盘（非 `DriveType=3` 的盘不参与自动选择，需要显式指定）。
+
+**启动器显示 8/9，缺 DLSS INT8**
+默认不装它：`dlssg_for_sm86` 是第三方 SM86 帧生成方案、仓库无许可声明，且与内置 MFG-Unlocker 功能重叠。想让启动器 9/9 全绿就用 `-Full`（或 `-Components DLSSINT8`）补装。
 
 **显卡要求**
 上游只支持 NVIDIA RTX（需要 D3D12 + Shader Model 6.6 + Resource Binding Tier 3）。AMD 用 [LarpCity 的 AMD 构建](https://github.com/larpcity/larp/releases)。
