@@ -35,8 +35,8 @@ cd vodka-installer
 | 参数 | 说明 |
 | --- | --- |
 | `-InstallDir <path>` | 指定安装目录，**给了就按它装**（支持相对路径）。不给则按上面的规则自动选非 C 盘。**不要放在游戏目录里** |
-| `-Version <tag>` | 安装的版本，默认 `v0.5.5`，可改成上游任意 tag |
-| `-Mirror <url>` | 指定镜像前缀，如 `https://ghfast.top/`；不给则自动测速挑一个 |
+| `-Version <tag>` | 安装的版本，默认 `v0.7.7`，可改成上游任意 tag |
+| `-Mirror <url>` | 指定镜像前缀，如 `https://ghproxy.net/`；不给则自动测速挑一个 |
 | `-Components <list>` | 只装部分运行库，如 `-Components D3D12,DLSS,SDL3` |
 | `-Insecure` | 本机 TLS 被本地代理（Watt Toolkit / Steam++ 等）重签时加这个，跳过证书吊销校验，哈希校验照旧 |
 | `-SkipRuntimes` | 只装主体，不下载运行库 |
@@ -50,10 +50,10 @@ cd vodka-installer
 安装过程会做这些事：
 
 1. 检查系统位数与 NVIDIA 显卡；
-2. 自动挑一个可用下载通道（直连 GitHub / ghfast / ghproxy / gh-proxy）；
+2. 自动挑一个可用下载通道（ghproxy.net / gh-proxy / ghfast / 直连 GitHub）；
 3. 确定安装目录（指定优先，否则自动选非 C 盘）并检查剩余空间；
 4. 下载 `vodka-win64.zip` + `SHA256SUMS.txt`，**比对 SHA-256 后**才解压；
-5. 调 `tools/get-runtimes-local.ps1` 装齐运行库：D3D12 Agility 1.620.2、DLSS 310.9.16、DLSS RR、Streamline 2.14.16、MFG-Unlocker 1.7.3、FSR SDK 2.4.0、XeSS 3.0.2、SDL3 3.4.20，每个文件都按上游摘要 + Authenticode 签名校验；
+5. 调 `tools/get-runtimes-local.ps1` 装齐运行库：D3D12 Agility 1.620.2、DLSS 310.9.16、DLSS RR 310.9.16、NVIDIA Reflex 2 Frame Warp 310.7（`nvngx_latewarp.dll`，0.7.7 新增）、Streamline 2.14.16、MFG-Unlocker 1.7.3、FSR SDK 2.4.0、XeSS 3.0.2、SDL3 3.4.20，每个文件都按上游摘要 + Authenticode 签名校验（`-Full` 再补 DLSS INT8）；
 6. 修正启动器要求的 `LICENSE.txt`（SDL3）；
 7. 写启动器初始配置：**只写界面语言（默认中文）和 `larpExe` 本体路径，`gameDir` 一律留空**，并把 Data / Cache 目录指向 `<安装目录>\data` 与 `<安装目录>\cache`。
 
@@ -157,8 +157,12 @@ robocopy "$env:APPDATA\app.skuza.vodka\cache" "E:\VODKA\cache" /E /MOVE
 **只有一块 C 盘 / 想装回 C 盘**
 自动规则不会选 C 盘，此时脚本会报错停下。确实只有 C 盘就显式给路径：`-InstallDir 'C:\VODKA'`；也可以先插一块移动硬盘（非 `DriveType=3` 的盘不参与自动选择，需要显式指定）。
 
-**启动器显示 8/9，缺 DLSS INT8**
-默认不装它：`dlssg_for_sm86` 是第三方 SM86 帧生成方案、仓库无许可声明，且与内置 MFG-Unlocker 功能重叠。想让启动器 9/9 全绿就用 `-Full`（或 `-Components DLSSINT8`）补装。
+**启动器「运行库」页有没装上的项目，缺 DLSS INT8 / DLSS 5 Neural Rendering**
+- **DLSS INT8**（`dlssg_for_sm86`）：默认不装——第三方 SM86 帧生成方案、仓库无许可声明，且与内置 MFG-Unlocker 功能重叠。想全绿就用 `-Full`（或 `-Components DLSSINT8`）补装。
+- **DLSS 5 Neural Rendering**（`nvngx_dlssnr.dll`）：上游 0.7.7 标为 Experimental、默认关闭的实验功能，官方 `get-runtimes.ps1` 也不包含它（启动器自己单独下载）。需要尝鲜就在启动器「运行库」页点安装，安装器不代装。
+
+**从旧版（如 v0.5.5）升级到 0.7.7**
+直接重跑 `install.ps1` 即可：脚本会重新下载并校验 0.7.7 的 `vodka-win64.zip` 覆盖程序文件，`data\`、`cache\` 和启动器配置都不受影响；新增的运行库（Reflex 2 Frame Warp）会自动补装。上游提示 0.7.7 更新了着色器翻译键，首次启动会重新翻译一遍着色器缓存，多等一会儿属正常。
 
 **显卡要求**
 上游只支持 NVIDIA RTX（需要 D3D12 + Shader Model 6.6 + Resource Binding Tier 3）。AMD 用 [LarpCity 的 AMD 构建](https://github.com/larpcity/larp/releases)。
@@ -183,6 +187,6 @@ NOTICE.md                       第三方组件与许可说明
 
 ## English
 
-One-command installer for [VODKA](https://github.com/skuza-oss/vodka) on Windows x64. No binaries are hosted here — everything is fetched from official upstream URLs and verified against pinned SHA-256 digests. Use `-Insecure` only if a local TLS-intercepting proxy (Watt Toolkit, etc.) breaks certificate validation.
+One-command installer for [VODKA](https://github.com/skuza-oss/vodka) (default `v0.7.7`) on Windows x64. No binaries are hosted here — everything is fetched from official upstream URLs and verified against pinned SHA-256 digests. Use `-Insecure` only if a local TLS-intercepting proxy (Watt Toolkit, etc.) breaks certificate validation.
 
 The installer never sets a game path: it only seeds the launcher config with `language` (default `zh-CN`), `paths.larpExe`, and both `paths.dataDir` / `paths.cacheDir` pointing inside the install directory (`<install>\data`, `<install>\cache`) so saves and the multi-GB shader cache stay off the system drive. `-KeepDefaultDataDirs` keeps the launcher defaults instead. `-LauncherLanguage en-US` switches the UI to English, `-ResetGameDir` clears a remembered folder, `-SkipLauncherConfig` leaves the config untouched. You must own a legitimate copy of the game; no game files are provided.

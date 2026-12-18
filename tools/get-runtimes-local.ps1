@@ -10,13 +10,13 @@
     关键的 SHA-256 摘要与 Authenticode 签名校验流程完全沿用上游脚本，不做任何放宽。
 
 .EXAMPLE
-    .\get-runtimes-local.ps1 -Destination E:\VODKA -Mirror https://ghfast.top/ -Insecure
+    .\get-runtimes-local.ps1 -Destination E:\VODKA -Mirror https://ghproxy.net/ -Insecure
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('D3D12', 'DLSS', 'DLSSRR', 'DLSSINT8', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3')]
-    [string[]]$Components = @('D3D12', 'DLSS', 'DLSSRR', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3'),
-    [string]$Mirror = 'https://ghfast.top/',
+    [ValidateSet('D3D12', 'DLSS', 'DLSSRR', 'DLSSLATEWARP', 'DLSSINT8', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3')]
+    [string[]]$Components = @('D3D12', 'DLSS', 'DLSSRR', 'DLSSLATEWARP', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3'),
+    [string]$Mirror = 'https://ghproxy.net/',
     [string]$Destination = (Join-Path $PSScriptRoot '..'),
     [switch]$Insecure
 )

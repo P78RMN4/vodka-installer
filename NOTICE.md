@@ -15,6 +15,7 @@
 | --- | --- | --- | --- |
 | Microsoft Direct3D 12 Agility SDK | 1.620.2 | NuGet `Microsoft.Direct3D.D3D12` | 微软允许随应用一起分发 `D3D12Core.dll` |
 | NVIDIA DLSS / DLSS RR | 310.9.16 | github.com/NVIDIA/DLSS | NVIDIA 专有许可，仅可随应用程序整体分发，不得单独镜像 |
+| NVIDIA Reflex 2 Frame Warp（`nvngx_latewarp.dll`） | 310.7 | github.com/skuza-oss/vodka-runtimes（`latewarp-310.7`） | NVIDIA 专有许可，仅可随应用程序整体分发，不得单独镜像 |
 | NVIDIA Streamline | 2.14.16 | github.com/NVIDIA-RTX/Streamline | 同上，且需接受 NVIDIA RTX SDK 条款 |
 | NVIDIA Reflex / DLSS-G（Streamline 内） | 2.14.16 | 同上 | 同上 |
 | Universal MFG-Unlocker | 1.7.3 | github.com/dashdogy/MFG-Unlocker | MIT |
@@ -22,6 +23,8 @@
 | Intel XeSS SDK | 3.0.2 | github.com/intel/xess | Intel 专有许可，仅可随应用程序分发 |
 | DLSS INT8 Accelerator（dlssg_sm86） | 0.4.3-bugfix2 | github.com/sdli1995/dlssg_for_sm86 | **仓库无许可声明**，默认保留所有权利，不应转载；内含重打包的 NVIDIA DLSS DLL |
 | SDL3 | 3.4.20 | github.com/libsdl-org/SDL | zlib 许可 |
+
+> 注：启动器里还能看到一项实验性的 **DLSS 5 Neural Rendering**（RTX 50 签名版 / RTX 20–40 未签名版，来源 `ShyVortex/dlss-unlocked`）。上游官方 `get-runtimes.ps1` 不包含它，本安装器也不下载、不校验它；需要时请在启动器「运行库」页自行安装。
 
 ## 脚本
 

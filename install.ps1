@@ -16,7 +16,7 @@
 
 .EXAMPLE
     # 指定目录 + 指定镜像 + 本机有 TLS 拦截（如 Watt Toolkit）时加 -Insecure
-    .\install.ps1 -InstallDir 'D:\Games\VODKA' -Mirror 'https://ghfast.top/' -Insecure
+    .\install.ps1 -InstallDir 'D:\Games\VODKA' -Mirror 'https://ghproxy.net/' -Insecure
 
 .EXAMPLE
     # 想让用户重新挑游戏目录 / 换界面语言（-ResetGameDir 会清空已记住的 gameDir）
@@ -33,10 +33,10 @@
 [CmdletBinding()]
 param(
     [string]$InstallDir,
-    [string]$Version = 'v0.5.5',
+    [string]$Version = 'v0.7.7',
     [string]$Mirror,
-    [ValidateSet('D3D12', 'DLSS', 'DLSSRR', 'DLSSINT8', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3')]
-    [string[]]$Components = @('D3D12', 'DLSS', 'DLSSRR', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3'),
+    [ValidateSet('D3D12', 'DLSS', 'DLSSRR', 'DLSSLATEWARP', 'DLSSINT8', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3')]
+    [string[]]$Components = @('D3D12', 'DLSS', 'DLSSRR', 'DLSSLATEWARP', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3'),
     [switch]$SkipRuntimes,
     [switch]$Full,
     [switch]$Insecure,
@@ -54,7 +54,7 @@ $ProgressPreference = 'SilentlyContinue'
 $Repo = 'skuza-oss/vodka'
 $BaseUrl = "https://github.com/$Repo/releases/download/$Version"
 $SelfRawBase = 'https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/tools'
-$MirrorCandidates = @('https://ghfast.top/', 'https://ghproxy.net/', 'https://gh-proxy.com/', '')
+$MirrorCandidates = @('https://ghproxy.net/', 'https://gh-proxy.com/', 'https://ghfast.top/', '')
 
 function Write-Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Write-Ok($msg) { Write-Host "    [OK] $msg" -ForegroundColor Green }
