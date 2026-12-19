@@ -6,13 +6,19 @@
 .DESCRIPTION
     本仓库不打包任何二进制、不包含任何游戏文件，只提供自动化脚本。
     所有文件都从上游官方地址下载，并按上游固定的 SHA-256 摘要逐一校验后才写入磁盘。
+    默认安装上游当前最新正式版（-Version latest）：每次运行都先解析 GitHub releases/latest
+    拿到的版本号，再下载并校验对应发布包；也可用 -Version vX.Y.Z 锁定某个版本。
     装完会写启动器初始配置：界面语言（默认中文）、本体路径，以及把 Data / Cache 目录
     指向安装目录下的 data\ 与 cache\（默认行为，可用 -KeepDefaultDataDirs 关掉）；
     游戏目录一律留空，由用户首次启动时自己添加。
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\install.ps1
-    # 不给 -InstallDir 时自动选 C 盘以外剩余空间最大的磁盘，装到 <盘符>:\VODKA
+    # 自动装上游最新正式版；不给 -InstallDir 时自动选 C 盘以外剩余空间最大的磁盘，装到 <盘符>:\VODKA
+
+.EXAMPLE
+    # 锁定某个版本（不想被自动升级时）
+    .\install.ps1 -Version v0.7.7
 
 .EXAMPLE
     # 指定目录 + 指定镜像 + 本机有 TLS 拦截（如 Watt Toolkit）时加 -Insecure
@@ -33,7 +39,7 @@
 [CmdletBinding()]
 param(
     [string]$InstallDir,
-    [string]$Version = 'v0.7.7',
+    [string]$Version = 'latest',
     [string]$Mirror,
     [ValidateSet('D3D12', 'DLSS', 'DLSSRR', 'DLSSLATEWARP', 'DLSSINT8', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3')]
     [string[]]$Components = @('D3D12', 'DLSS', 'DLSSRR', 'DLSSLATEWARP', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3'),
@@ -52,7 +58,8 @@ if ($Full -and $Components -notcontains 'DLSSINT8') { $Components = $Components 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Repo = 'skuza-oss/vodka'
-$BaseUrl = "https://github.com/$Repo/releases/download/$Version"
+$LatestUrl = "https://github.com/$Repo/releases/latest"
+$FallbackVersion = 'v0.8.1'   # 仅当所有通道都无法解析 releases/latest 时兜底（最后一次已知的最新正式版）
 $SelfRawBase = 'https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/tools'
 $MirrorCandidates = @('https://ghproxy.net/', 'https://gh-proxy.com/', 'https://ghfast.top/', '')
 
@@ -92,9 +99,72 @@ function Invoke-Download {
     }
 }
 
-# ---------- 选定镜像 ----------
+# ---------- 解析版本与下载通道 ----------
+# 默认 -Version latest：每次运行都通过 GitHub 的 /releases/latest 跳转解析上游当前最新正式版。
+# 探测走和下载相同的镜像候选，第一个能解析出版本号的通道直接用作下载通道。
+function Get-RemoteFinalUrl {
+    param([string]$Url, [int]$TimeoutSec = 30)
+    if ($curl) {
+        $probe = Join-Path $env:TEMP ('vodka-probe-' + [guid]::NewGuid().ToString('N'))
+        $curlArgs = @('-s', '--location', '--fail', '--max-time', $TimeoutSec, '--output', $probe, '--write-out', '%{url_effective}', $Url)
+        if ($Insecure) { $curlArgs = @('-k') + $curlArgs }
+        try {
+            $eff = & $curl.Source @curlArgs
+            if ($LASTEXITCODE -ne 0) { return $null }
+            return ($eff | Select-Object -Last 1)
+        }
+        catch { return $null }
+        finally { Remove-Item $probe -Force -ErrorAction SilentlyContinue }
+    }
+    else {
+        $old = [Net.ServicePointManager]::SecurityProtocol
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = $old -bor [Net.SecurityProtocolType]::Tls12
+            $resp = Invoke-WebRequest -Uri $Url -UseBasicParsing -MaximumRedirection 10 -TimeoutSec $TimeoutSec
+            return $resp.BaseResponse.ResponseUri.AbsoluteUri
+        }
+        catch { return $null }
+        finally { [Net.ServicePointManager]::SecurityProtocol = $old }
+    }
+}
+
+function Get-TagFromUrl([string]$Url) {
+    if (-not $Url) { return $null }
+    # 镜像会把目标地址拼在前缀后面，例如 https://ghproxy.net/https://github.com/.../releases/tag/v0.8.1
+    $m = [regex]::Match($Url, '/releases/tag/([^/?#]+)')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $null
+}
+
+$BindMirror = $PSBoundParameters.ContainsKey('Mirror') -and $Mirror
+$autoVersion = (-not $Version) -or ($Version -eq 'latest')
+$resolvedMirror = $null
+
+if ($autoVersion) {
+    Write-Step '解析上游最新版本'
+    $probeOrder = @()
+    if ($BindMirror) { $probeOrder += $Mirror }
+    $probeOrder += @($MirrorCandidates | Where-Object { -not $BindMirror -or $_ -ne $Mirror })
+    $found = $false
+    foreach ($m in $probeOrder) {
+        $tag = Get-TagFromUrl (Get-RemoteFinalUrl ($m + $LatestUrl))
+        if ($tag -and $tag -match '^v?\d') {
+            $Version = $tag
+            $resolvedMirror = $m
+            $found = $true
+            $probeLabel = if ($m) { $m } else { '直连 GitHub' }
+            Write-Ok "上游最新正式版：$Version（解析通道：$probeLabel）"
+            break
+        }
+    }
+    if (-not $found) {
+        Write-Warn "所有通道都没能解析出最新版本号（可能被限流、被劫持或网络不通），回退到内置的 $FallbackVersion。"
+        Write-Warn '可以用 -Version vX.Y.Z 手动指定要装的版本。'
+        $Version = $FallbackVersion
+    }
+}
+
 function Resolve-Mirror {
-    if ($PSBoundParameters.ContainsKey('Mirror') -and $Mirror) { return $Mirror }
     foreach ($m in $MirrorCandidates) {
         try {
             $probe = Join-Path $env:TEMP ('vodka-probe-' + [guid]::NewGuid().ToString('N'))
@@ -109,9 +179,12 @@ function Resolve-Mirror {
 }
 
 Write-Step '选择下载通道'
-$mirror = Resolve-Mirror
+$BaseUrl = "https://github.com/$Repo/releases/download/$Version"
+if ($BindMirror) { $mirror = $Mirror }
+elseif ($autoVersion -and $resolvedMirror -ne $null) { $mirror = $resolvedMirror }
+else { $mirror = Resolve-Mirror }
 $label = if ($mirror) { $mirror } else { '直连 GitHub' }
-Write-Ok "使用：$label"
+Write-Ok "使用：$label，目标版本：$Version"
 
 # ---------- 确定安装目录 ----------
 function Get-DefaultInstallDir {
@@ -153,14 +226,27 @@ $archive = Join-Path $InstallDir 'vodka-win64.zip'
 $sums = Join-Path $InstallDir 'SHA256SUMS.txt'
 
 Write-Step "下载 VODKA $Version"
-if (-not (Test-Path $sums)) { Invoke-Download -Url ($mirror + "$BaseUrl/SHA256SUMS.txt") -OutFile $sums }
-if (-not (Test-Path $archive) -or (Get-Item $archive).Length -lt 1MB) {
+# 摘要清单每次都重新拉取：目录里可能留着旧版本的 SHA256SUMS.txt，沿用会导致对不上。
+# 先删再下（不能用断点续传：新旧清单可能恰好同长度，curl -C - 会以为已下完而跳过）
+Remove-Item $sums -Force -ErrorAction SilentlyContinue
+Invoke-Download -Url ($mirror + "$BaseUrl/SHA256SUMS.txt") -OutFile $sums
+$expected = ((Get-Content $sums | Select-String -Pattern 'vodka-win64\.zip' | Select-Object -First 1) -split '\s+')[0]
+if (-not $expected) { throw 'SHA256SUMS.txt 里没有 vodka-win64.zip 的摘要。' }
+$expected = $expected.ToUpper()
+$archiveOk = $false
+if (Test-Path $archive) {
+    $current = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
+    if ($current -eq $expected) { $archiveOk = $true; Write-Ok '发现已下载的同版本发布包，跳过重复下载' }
+    else {
+        # 旧版本残留或上次没下完的包：删掉重下（升级到新版本时必然走这里）
+        Remove-Item $archive -Force -ErrorAction SilentlyContinue
+    }
+}
+if (-not $archiveOk) {
     Invoke-Download -Url ($mirror + "$BaseUrl/vodka-win64.zip") -OutFile $archive
 }
-$expected = ((Get-Content $sums | Select-String -Pattern 'vodka-win64\.zip' | Select-Object -First 1) -split '\s+')[0]
 $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
-if (-not $expected) { throw 'SHA256SUMS.txt 里没有 vodka-win64.zip 的摘要。' }
-if ($actual -ne $expected.ToUpper()) {
+if ($actual -ne $expected) {
     Remove-Item $archive -Force -ErrorAction SilentlyContinue
     throw "发布包校验失败：`n  期望 $expected`n  实际 $actual"
 }
@@ -281,6 +367,7 @@ else {
 
 Write-Step '完成'
 Write-Host @"
+VODKA 版本：$Version$(if($autoVersion){'（上游最新正式版）'}else{'（手动指定）'})
 安装位置：$InstallDir
 界面语言：$LauncherLanguage（配置：$env:APPDATA\app.skuza.vodka\launcher-config.json）
 数据目录：$(if($KeepDefaultDataDirs){'启动器默认位置'}else{$seedDataDir})

@@ -4,7 +4,9 @@
     在“直连 GitHub 不通 / 被本地代理重签证书”的机器上安装 VODKA 运行库。
 
 .DESCRIPTION
-    做法：把上游官方的 tools\get-runtimes.ps1 复制到临时文件，插入两处无副作用改动后执行
+    做法：优先取目标目录里刚解压出来的官方脚本（<Destination>\scripts\get-runtimes.ps1，
+    与当前安装的 VODKA 版本严格配套），没有时才退回本仓库随附的副本；
+    把官方脚本复制到临时文件，插入两处无副作用改动后执行
       · 下载地址前加镜像前缀（-Mirror，可留空表示直连）
       · 需要时给 curl 加 -k（-Insecure，仅在本地代理重签证书导致吊销校验失败时使用）
     关键的 SHA-256 摘要与 Authenticode 签名校验流程完全沿用上游脚本，不做任何放宽。
@@ -22,8 +24,15 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$original = Join-Path $PSScriptRoot 'get-runtimes.ps1'
-if (-not (Test-Path $original)) { throw "缺少上游脚本 $original（应随仓库一起分发）" }
+$releaseScript = if ($Destination) { Join-Path $Destination 'scripts\get-runtimes.ps1' } else { $null }
+if ($releaseScript -and (Test-Path -LiteralPath $releaseScript)) {
+    $original = $releaseScript
+    Write-Host "使用发行包自带的运行库脚本：$original"
+}
+else {
+    $original = Join-Path $PSScriptRoot 'get-runtimes.ps1'
+}
+if (-not (Test-Path -LiteralPath $original)) { throw "缺少上游运行库脚本（$original）" }
 
 $text = Get-Content -LiteralPath $original -Raw
 $curlLine = '& $curl.Source --location --fail --silent --show-error --retry 2 --proto ''=https'' --proto-redir ''=https'' --output $Path $Uri'
