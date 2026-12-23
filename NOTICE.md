@@ -5,7 +5,7 @@
 
 ## VODKA
 
-- 来源：https://vodka.build/（下载站 https://download.vodka.build/ ，发布页 https://git.vodka.build/skuza/vodka）
+- 来源：https://vodka.build/（官方下载站 https://download.vodka.build/）
 - 许可：**GPL-3.0-or-later**
 - 注意：再分发其二进制时，必须同时提供该次构建的完整对应源码、构建脚本与着色器源码（GPLv3 §6）。
 

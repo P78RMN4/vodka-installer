@@ -6,8 +6,8 @@
 .DESCRIPTION
     本仓库不打包任何二进制、不包含任何游戏文件，只提供自动化脚本。
     所有文件都从上游官方地址下载，并按上游固定的 SHA-256 摘要逐一校验后才写入磁盘。
-    默认安装上游当前最新正式版（-Version latest）：每次运行都先从 vodka.build 官方入口
-    解析最新版本号，再从官方下载站下载并校验对应发布包；也可用 -Version vX.Y.Z 锁定某个版本。
+    默认安装上游当前最新正式版（-Version latest）：每次运行都只从 vodka.build 官网的
+    /latest/ 官方下载链接安装最新版并校验对应发布包；也可用 -Version vX.Y.Z 锁定某个版本。
     装完会写启动器初始配置：界面语言（默认中文）、本体路径，以及把 Data / Cache 目录
     指向安装目录下的 data\ 与 cache\（默认行为，可用 -KeepDefaultDataDirs 关掉）；
     游戏目录一律留空，由用户首次启动时自己添加。
@@ -58,10 +58,7 @@ if ($Full -and $Components -notcontains 'DLSSINT8') { $Components = $Components 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $OfficialHome = 'https://vodka.build/'
-$LatestUrl = 'https://git.vodka.build/skuza/vodka/releases/latest'
-$DownloadBase = 'https://download.vodka.build'   # 官方下载站：https://download.vodka.build/<tag>/vodka-win64.zip
-$FallbackDownloadBase = 'https://git.vodka.build/skuza/vodka/releases/download'
-$FallbackVersion = 'v0.9.0'   # 仅当无法从 vodka.build 解析最新版本号时兜底（最后一次已知的最新正式版）
+$DownloadBase = 'https://download.vodka.build'   # 官网首页（#home）下载地址：/latest/vodka-win64.zip 与 /latest/SHA256SUMS.txt
 $SelfRawBase = 'https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/tools'
 $MirrorCandidates = @('https://ghproxy.net/', 'https://gh-proxy.com/', 'https://ghfast.top/', '')
 $MirrorProbeUrl = 'https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/README.md'
@@ -121,10 +118,10 @@ function Invoke-Download {
 }
 
 # ---------- 解析版本与下载通道 ----------
-# 默认 -Version latest：每次运行都从 vodka.build 官方入口解析当前最新正式版：
-#   1) 请求 https://git.vodka.build/skuza/vodka/releases/latest，跟随跳转到 /releases/tag/<版本>；
-#   2) 兜底：解析 https://download.vodka.build/latest/vodka-win64.zip 的 302 目标 /<版本>/vodka-win64.zip。
-# 正式版安装包直接取官方下载站 https://download.vodka.build/<版本>/（vodka.build 首页同款下载地址）。
+# 默认 -Version latest：只使用 vodka.build 官网首页（#home）的官方下载链接：
+#   https://download.vodka.build/latest/SHA256SUMS.txt
+#   https://download.vodka.build/latest/vodka-win64.zip
+# 版本号仅从 /latest/ 链接的 302 目标（/<版本>/...）解析出来用于显示；解析不到也直接按 /latest/ 安装最新版。
 function Get-RemoteFinalUrl {
     param([string]$Url, [int]$TimeoutSec = 30)
     if ($curl) {
@@ -158,9 +155,6 @@ function Get-RemoteFinalUrl {
 
 function Get-TagFromUrl([string]$Url) {
     if (-not $Url) { return $null }
-    # https://git.vodka.build/skuza/vodka/releases/tag/v0.9.0
-    $m = [regex]::Match($Url, '/releases/tag/([^/?#]+)')
-    if ($m.Success) { return $m.Groups[1].Value }
     # https://download.vodka.build/v0.9.0/vodka-win64.zip（/latest/ 会 302 到这里）
     $m2 = [regex]::Match($Url, '/(v\d[^/?#]*)/(?:vodka-win64\.zip|SHA256SUMS\.txt)')
     if ($m2.Success) { return $m2.Groups[1].Value }
@@ -172,20 +166,14 @@ $autoVersion = (-not $Version) -or ($Version -eq 'latest')
 
 if ($autoVersion) {
     Write-Step '解析上游最新版本（vodka.build）'
-    $tag = Get-TagFromUrl (Get-RemoteFinalUrl $LatestUrl)
-    $via = 'git.vodka.build 发布页'
-    if (-not ($tag -and $tag -match '^v?\d')) {
-        $tag = Get-TagFromUrl (Get-RemoteFinalUrl "$DownloadBase/latest/vodka-win64.zip")
-        $via = 'download.vodka.build 最新版跳转'
-    }
+    $tag = Get-TagFromUrl (Get-RemoteFinalUrl "$DownloadBase/latest/SHA256SUMS.txt")
     if ($tag -and $tag -match '^v?\d') {
         $Version = $tag
-        Write-Ok "上游最新正式版：$Version（来源：$OfficialHome，解析：$via）"
+        Write-Ok "上游最新正式版：$Version（来源：$OfficialHome，download.vodka.build/latest 跳转）"
     }
     else {
-        Write-Warn "没能从 vodka.build 解析出最新版本号（可能网络不通），回退到内置的 $FallbackVersion。"
-        Write-Warn '可以用 -Version vX.Y.Z 手动指定要装的版本。'
-        $Version = $FallbackVersion
+        $Version = 'latest'
+        Write-Warn '未能从 download.vodka.build/latest 的跳转解析出版本号，将直接按官网 /latest/ 链接下载最新版。'
     }
 }
 
@@ -205,21 +193,23 @@ function Resolve-Mirror {
 }
 
 Write-Step '选择下载通道'
-$DirectBase = "$DownloadBase/$Version"
-$FallbackBase = "$FallbackDownloadBase/$Version"
-$BaseUrl = $null
-foreach ($cand in @($DirectBase, $FallbackBase)) {
+$BaseUrl = if ($autoVersion -and $Version -eq 'latest') { "$DownloadBase/latest" } else { "$DownloadBase/$Version" }
+$candidates = @($BaseUrl)
+if ($autoVersion -and $BaseUrl -ne "$DownloadBase/latest") { $candidates += "$DownloadBase/latest" }
+$resolvedBase = $null
+foreach ($cand in $candidates) {
     try {
         $probe = Join-Path $env:TEMP ('vodka-probe-' + [guid]::NewGuid().ToString('N'))
         $null = Invoke-Download -Url "$cand/SHA256SUMS.txt" -OutFile $probe -TimeoutSec 25
         $ok = (Test-Path $probe) -and ((Get-Item $probe).Length -gt 10)
         Remove-Item $probe -Force -ErrorAction SilentlyContinue
-        if ($ok) { $BaseUrl = $cand; break }
+        if ($ok) { $resolvedBase = $cand; break }
     }
     catch { continue }
 }
-if (-not $BaseUrl) { throw "官方下载站没有找到 $Version 的发布文件（download.vodka.build / git.vodka.build 均不可用）。请检查网络或版本号。" }
-$officialLabel = if ($BaseUrl -like "$DownloadBase/*") { 'vodka.build 官方下载站' } else { 'git.vodka.build 发布页' }
+if (-not $resolvedBase) { throw "官方下载站 download.vodka.build 没有找到 $Version 的发布文件，请检查网络或版本号。" }
+$BaseUrl = $resolvedBase
+$officialLabel = 'vodka.build 官方下载站'
 Write-Ok "来源：$officialLabel，目标版本：$Version"
 if ($BindMirror) { $mirror = $Mirror }
 elseif ($SkipRuntimes) { $mirror = '' }
