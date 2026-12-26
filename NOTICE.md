@@ -5,9 +5,10 @@
 
 ## VODKA
 
-- 来源：https://vodka.build/（官方下载站 https://download.vodka.build/）
+- 来源：https://git.gtahub.st/AlphaJack/vodka_backup/releases（由 skuza 发布的 VODKA 原站 https://vodka.build/ 的镜像仓库，本安装器只使用该镜像发布页）
 - 许可：**GPL-3.0-or-later**
 - 注意：再分发其二进制时，必须同时提供该次构建的完整对应源码、构建脚本与着色器源码（GPLv3 §6）。
+- 安全提示：该镜像非官方发布渠道，摘要清单与该发布页同源，只能证明「下载完整」，不能证明「来源可信」。安装前请自行扫描，安装器本身不做信誉背书。
 
 ## 运行库
 

@@ -6,8 +6,9 @@
 .DESCRIPTION
     本仓库不打包任何二进制、不包含任何游戏文件，只提供自动化脚本。
     所有文件都从上游官方地址下载，并按上游固定的 SHA-256 摘要逐一校验后才写入磁盘。
-    默认安装上游当前最新正式版（-Version latest）：每次运行都只从 vodka.build 官网的
-    /latest/ 官方下载链接安装最新版并校验对应发布包；也可用 -Version vX.Y.Z 锁定某个版本。
+    默认安装上游当前最新正式版（-Version latest）：每次运行都只从 gtahub 的
+    AlphaJack/vodka_backup 发布页取最新 tag，再下载该 tag 下的发布包并校验摘要；
+    也可用 -Version vX.Y.Z 锁定某个版本。
     装完会写启动器初始配置：界面语言（默认中文）、本体路径，以及把 Data / Cache 目录
     指向安装目录下的 data\ 与 cache\（默认行为，可用 -KeepDefaultDataDirs 关掉）；
     游戏目录一律留空，由用户首次启动时自己添加。
@@ -18,7 +19,7 @@
 
 .EXAMPLE
     # 锁定某个版本（不想被自动升级时）
-    .\install.ps1 -Version v0.7.7
+    .\install.ps1 -Version v0.9.2
 
 .EXAMPLE
     # 指定目录 + 指定运行库 GitHub 镜像 + 本机有 TLS 拦截（如 Watt Toolkit）时加 -Insecure
@@ -33,8 +34,9 @@
     .\install.ps1 -KeepDefaultDataDirs
 
 .NOTES
-    GPL-3.0-or-later 的 VODKA 由 skuza 发布：https://vodka.build/
-    本脚本仅为安装器，与该项目无隶属关系。
+    VODKA 由 skuza 发布（GPL-3.0-or-later）；本脚本的下载来源是 gtahub 上的镜像仓库
+    https://git.gtahub.st/AlphaJack/vodka_backup/releases
+    本脚本仅为安装器，与上述项目均无隶属关系。
 #>
 [CmdletBinding()]
 param(
@@ -57,8 +59,12 @@ if ($Full -and $Components -notcontains 'DLSSINT8') { $Components = $Components 
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$OfficialHome = 'https://vodka.build/'
-$DownloadBase = 'https://download.vodka.build'   # 官网首页（#home）下载地址：/latest/vodka-win64.zip 与 /latest/SHA256SUMS.txt
+$UpstreamHost = 'https://git.gtahub.st'
+$UpstreamRepo = 'AlphaJack/vodka_backup'
+$UpstreamReleases = "$UpstreamHost/$UpstreamRepo/releases"          # 发布页：/releases，资产：/releases/download/<tag>/<文件名>
+$UpstreamApi = "$UpstreamHost/api/v1/repos/$UpstreamRepo"
+# 该站点由 Cloudflare 防护，UA 像 curl 的请求会被直接掐断（Empty reply / 52），必须带浏览器 UA
+$UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 $SelfRawBase = 'https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/tools'
 $MirrorCandidates = @('https://ghproxy.net/', 'https://gh-proxy.com/', 'https://ghfast.top/', '')
 $MirrorProbeUrl = 'https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/README.md'
@@ -92,7 +98,7 @@ function Invoke-Download {
     param([string]$Url, [string]$OutFile, [int]$TimeoutSec = 3600)
     if ($curl) {
         $curlArgs = @('-L', '--fail', '--silent', '--show-error', '--retry', '5', '--retry-delay', '2', '--retry-all-errors',
-            '--max-time', $TimeoutSec, '-C', '-', '-o', $OutFile, $Url)
+            '-A', $UserAgent, '--max-time', $TimeoutSec, '-C', '-', '-o', $OutFile, $Url)
         if ($CurlTlsArgs.Count -gt 0) { $curlArgs = $CurlTlsArgs + $curlArgs }
         if ($Insecure) { $curlArgs = @('-k') + $curlArgs }
         & $curl.Source @curlArgs
@@ -101,7 +107,7 @@ function Invoke-Download {
             # 只关掉吊销检查重试一次，证书链与后面的 SHA-256 校验照常进行。
             Write-Warn '证书吊销列表无法联网校验（curl exit 35），改用 --ssl-no-revoke 重试一次（仍校验证书链与 SHA-256）。'
             $curlArgs = @('--ssl-no-revoke', '-L', '--fail', '--silent', '--show-error', '--retry', '5', '--retry-delay', '2', '--retry-all-errors',
-                '--max-time', $TimeoutSec, '-C', '-', '-o', $OutFile, $Url)
+                '-A', $UserAgent, '--max-time', $TimeoutSec, '-C', '-', '-o', $OutFile, $Url)
             & $curl.Source @curlArgs
         }
         if ($LASTEXITCODE -ne 0) { throw "下载失败：$Url (curl exit $LASTEXITCODE)" }
@@ -111,28 +117,28 @@ function Invoke-Download {
         try {
             [Net.ServicePointManager]::SecurityProtocol = $old -bor [Net.SecurityProtocolType]::Tls12
             if ($Insecure) { Write-Warn '未装 curl 时无法跳过证书校验，请先安装 curl 或信任本地代理根证书。' }
-            Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing -TimeoutSec $TimeoutSec
+            Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing -UserAgent $UserAgent -TimeoutSec $TimeoutSec
         }
         finally { [Net.ServicePointManager]::SecurityProtocol = $old }
     }
 }
 
 # ---------- 解析版本与下载通道 ----------
-# 默认 -Version latest：只使用 vodka.build 官网首页（#home）的官方下载链接：
-#   https://download.vodka.build/latest/SHA256SUMS.txt
-#   https://download.vodka.build/latest/vodka-win64.zip
-# 版本号仅从 /latest/ 链接的 302 目标（/<版本>/...）解析出来用于显示；解析不到也直接按 /latest/ 安装最新版。
+# 下载来源只有一个：https://git.gtahub.st/AlphaJack/vodka_backup/releases
+#   最新 tag：GET /api/v1/repos/AlphaJack/vodka_backup/releases/latest → tag_name
+#             （兜底：解析 /releases 页面里第一个 /releases/tag/<tag>）
+#   文件：    /releases/download/<tag>/vodka-win64.zip 与同目录 SHA256SUMS.txt
 function Get-RemoteFinalUrl {
     param([string]$Url, [int]$TimeoutSec = 30)
     if ($curl) {
         $probe = Join-Path $env:TEMP ('vodka-probe-' + [guid]::NewGuid().ToString('N'))
-        $curlArgs = @('-s', '--location', '--fail', '--max-time', $TimeoutSec, '--output', $probe, '--write-out', '%{url_effective}', $Url)
+        $curlArgs = @('-s', '--location', '--fail', '-A', $UserAgent, '--max-time', $TimeoutSec, '--output', $probe, '--write-out', '%{url_effective}', $Url)
         if ($CurlTlsArgs.Count -gt 0) { $curlArgs = $CurlTlsArgs + $curlArgs }
         if ($Insecure) { $curlArgs = @('-k') + $curlArgs }
         try {
             $eff = & $curl.Source @curlArgs
             if ($LASTEXITCODE -eq 35 -and -not $Insecure) {
-                $curlArgs = @('--ssl-no-revoke', '-s', '--location', '--fail', '--max-time', $TimeoutSec, '--output', $probe, '--write-out', '%{url_effective}', $Url)
+                $curlArgs = @('--ssl-no-revoke', '-s', '--location', '--fail', '-A', $UserAgent, '--max-time', $TimeoutSec, '--output', $probe, '--write-out', '%{url_effective}', $Url)
                 $eff = & $curl.Source @curlArgs
             }
             if ($LASTEXITCODE -ne 0) { return $null }
@@ -145,7 +151,7 @@ function Get-RemoteFinalUrl {
         $old = [Net.ServicePointManager]::SecurityProtocol
         try {
             [Net.ServicePointManager]::SecurityProtocol = $old -bor [Net.SecurityProtocolType]::Tls12
-            $resp = Invoke-WebRequest -Uri $Url -UseBasicParsing -MaximumRedirection 10 -TimeoutSec $TimeoutSec
+            $resp = Invoke-WebRequest -Uri $Url -UseBasicParsing -UserAgent $UserAgent -MaximumRedirection 10 -TimeoutSec $TimeoutSec
             return $resp.BaseResponse.ResponseUri.AbsoluteUri
         }
         catch { return $null }
@@ -153,11 +159,24 @@ function Get-RemoteFinalUrl {
     }
 }
 
-function Get-TagFromUrl([string]$Url) {
-    if (-not $Url) { return $null }
-    # https://download.vodka.build/v0.9.0/vodka-win64.zip（/latest/ 会 302 到这里）
-    $m2 = [regex]::Match($Url, '/(v\d[^/?#]*)/(?:vodka-win64\.zip|SHA256SUMS\.txt)')
-    if ($m2.Success) { return $m2.Groups[1].Value }
+function Get-LatestUpstreamTag {
+    # 1) 先走 Gitea API（最准，直接给 tag_name）
+    try {
+        $j = Invoke-RestMethod -Uri "$UpstreamApi/releases/latest" -UserAgent $UserAgent -TimeoutSec 40 -ErrorAction Stop
+        if ($j -and $j.tag_name) { return [string]$j.tag_name }
+    }
+    catch { Write-Warn ('API 解析失败：' + $_.Exception.Message) }
+
+    # 2) 兜底：解析发布页 HTML 里第一个 /releases/tag/<tag>（页面按时间倒序，第一条就是最新）
+    try {
+        $resp = Invoke-WebRequest -Uri $UpstreamReleases -UseBasicParsing -UserAgent $UserAgent -TimeoutSec 40 -ErrorAction Stop
+        $m = [regex]::Matches($resp.Content, '/releases/tag/([^"''<>\s&?]+)')
+        foreach ($x in $m) {
+            $t = [System.Net.WebUtility]::HtmlDecode($x.Groups[1].Value)
+            if ($t -match '^v?\d') { return $t }
+        }
+    }
+    catch { Write-Warn ('发布页解析失败：' + $_.Exception.Message) }
     return $null
 }
 
@@ -165,20 +184,15 @@ $BindMirror = $PSBoundParameters.ContainsKey('Mirror') -and $Mirror
 $autoVersion = (-not $Version) -or ($Version -eq 'latest')
 
 if ($autoVersion) {
-    Write-Step '解析上游最新版本（vodka.build）'
-    $tag = Get-TagFromUrl (Get-RemoteFinalUrl "$DownloadBase/latest/SHA256SUMS.txt")
-    if ($tag -and $tag -match '^v?\d') {
-        $Version = $tag
-        Write-Ok "上游最新正式版：$Version（来源：$OfficialHome，download.vodka.build/latest 跳转）"
-    }
-    else {
-        $Version = 'latest'
-        Write-Warn '未能从 download.vodka.build/latest 的跳转解析出版本号，将直接按官网 /latest/ 链接下载最新版。'
-    }
+    Write-Step "解析上游最新版本（$UpstreamReleases）"
+    $tag = Get-LatestUpstreamTag
+    if (-not $tag) { throw "无法从 $UpstreamReleases 取到最新版本号。请检查网络，或用 -Version vX.Y.Z 手动指定版本。" }
+    $Version = $tag
+    Write-Ok "上游最新正式版：$Version（来源：$UpstreamRepo 发布页）"
 }
 
 function Resolve-Mirror {
-    # 该镜像只用于运行库的 GitHub 下载（dlss / Streamline / FSR / XeSS 等），VODKA 本体走 vodka.build 官方下载站
+    # 该镜像只用于运行库的 GitHub 下载（dlss / Streamline / FSR / XeSS 等），VODKA 本体走 gtahub 发布页
     foreach ($m in $MirrorCandidates) {
         try {
             $probe = Join-Path $env:TEMP ('vodka-probe-' + [guid]::NewGuid().ToString('N'))
@@ -193,24 +207,20 @@ function Resolve-Mirror {
 }
 
 Write-Step '选择下载通道'
-$BaseUrl = if ($autoVersion -and $Version -eq 'latest') { "$DownloadBase/latest" } else { "$DownloadBase/$Version" }
-$candidates = @($BaseUrl)
-if ($autoVersion -and $BaseUrl -ne "$DownloadBase/latest") { $candidates += "$DownloadBase/latest" }
-$resolvedBase = $null
-foreach ($cand in $candidates) {
-    try {
-        $probe = Join-Path $env:TEMP ('vodka-probe-' + [guid]::NewGuid().ToString('N'))
-        $null = Invoke-Download -Url "$cand/SHA256SUMS.txt" -OutFile $probe -TimeoutSec 25
-        $ok = (Test-Path $probe) -and ((Get-Item $probe).Length -gt 10)
-        Remove-Item $probe -Force -ErrorAction SilentlyContinue
-        if ($ok) { $resolvedBase = $cand; break }
-    }
-    catch { continue }
+$BaseUrl = "$UpstreamReleases/download/$Version"
+try {
+    $probe = Join-Path $env:TEMP ('vodka-probe-' + [guid]::NewGuid().ToString('N'))
+    $null = Invoke-Download -Url "$BaseUrl/SHA256SUMS.txt" -OutFile $probe -TimeoutSec 60
+    $ok = (Test-Path $probe) -and ((Get-Item $probe).Length -gt 10)
+    Remove-Item $probe -Force -ErrorAction SilentlyContinue
+    if (-not $ok) { throw '摘要清单为空' }
 }
-if (-not $resolvedBase) { throw "官方下载站 download.vodka.build 没有找到 $Version 的发布文件，请检查网络或版本号。" }
-$BaseUrl = $resolvedBase
-$officialLabel = 'vodka.build 官方下载站'
+catch {
+    throw "下载来源 $UpstreamReleases 没有找到 $Version 的发布文件（$($_.Exception.Message)）。请检查网络或版本号。"
+}
+$officialLabel = "$UpstreamRepo 发布页（gtahub）"
 Write-Ok "来源：$officialLabel，目标版本：$Version"
+Write-Ok "发布包地址：$BaseUrl/vodka-win64.zip"
 if ($BindMirror) { $mirror = $Mirror }
 elseif ($SkipRuntimes) { $mirror = '' }
 else { $mirror = Resolve-Mirror }
@@ -398,8 +408,8 @@ else {
 
 Write-Step '完成'
 Write-Host @"
-VODKA 版本：$Version$(if($autoVersion){'（vodka.build 最新正式版）'}else{'（手动指定）'})
-下载来源：$OfficialHome（$officialLabel）
+VODKA 版本：$Version$(if($autoVersion){'（gtahub 发布页最新正式版）'}else{'（手动指定）'})
+下载来源：$UpstreamReleases（$officialLabel）
 安装位置：$InstallDir
 界面语言：$LauncherLanguage（配置：$env:APPDATA\app.skuza.vodka\launcher-config.json）
 数据目录：$(if($KeepDefaultDataDirs){'启动器默认位置'}else{$seedDataDir})
