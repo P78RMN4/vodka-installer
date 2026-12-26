@@ -4,7 +4,9 @@
 
 下载来源固定为 gtahub 上的镜像仓库发布页：**`https://git.gtahub.st/AlphaJack/vodka_backup/releases`**（不再使用 `vodka.build` / `download.vodka.build` / `git.vodka.build` 等旧地址）。
 
-本仓库**只包含安装脚本**：不含 `vodka.exe`、不含任何运行库二进制、不含任何游戏文件。所有文件都从上述发布页下载，并按同页发布的 SHA-256 摘要逐一校验后才落盘。
+本仓库**自带最新完整安装包**：`packages\vodka-win64-<tag>.zip`（当前 `vodka-win64-v0.9.2.zip`，28,463,785 字节，SHA-256 `8661734D…FB3C`，与上游 `SHA256SUMS.txt` 完全一致），配 `packages\SHA256SUMS.txt`。安装脚本优先用仓库里的这份包，校验不过或找不到才回落到上游发布页下载 —— 也就是说克隆本仓库后**不需要再下载 28 MB 的包**。
+
+仓库里只有脚本 + 这一个发布包；不含游戏的任何文件。
 
 ---
 
@@ -20,6 +22,7 @@ iwr -useb https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/insta
 
 - 每次运行都先从 `https://git.gtahub.st/api/v1/repos/AlphaJack/vodka_backup/releases/latest` 取最新 tag（接口失败时解析 `https://git.gtahub.st/AlphaJack/vodka_backup/releases` 页面里第一个 `/releases/tag/<tag>` 兜底）；
 - 然后只从该 tag 的发布目录下载同一版本的清单与安装包：`https://git.gtahub.st/AlphaJack/vodka_backup/releases/download/<tag>/SHA256SUMS.txt` 与 `.../vodka-win64.zip`；
+- 落盘顺序（每一份都按 SHA-256 校验，不符就丢弃换下一个）：① 仓库内置 `packages\vodka-win64-<tag>.zip` → ② 仓库 master 上的同名内置包（`iwr | iex` 场景，走运行库镜像通道）→ ③ 上游发布页下载；
 - 站点的文件下载会 302 到 `lucia.st` 分发节点，脚本自动跟随；该站有 Cloudflare 防护，**curl 默认 UA 会被直接掐断**，脚本对所有请求都带浏览器 UA；
 - 不再请求任何其它发布源（`vodka.build`、`download.vodka.build`、`git.vodka.build`、GitHub releases）来解析或下载 VODKA 本体；
 - 运行库仍在 GitHub 下载，镜像候选仅用于加速这些 GitHub 链接（ghproxy.net → gh-proxy → ghfast → 直连 GitHub），不依赖有匿名限流（60 次/小时）的 `api.github.com`；
@@ -63,10 +66,29 @@ cd vodka-installer
 1. 检查系统位数与 NVIDIA 显卡；
 2. 解析目标版本：从 `git.gtahub.st` 的 `AlphaJack/vodka_backup` 发布页取最新 tag（API 优先，页面解析兜底），并确认该 tag 下有 `SHA256SUMS.txt`；同时为运行库挑出能用的 GitHub 镜像通道（ghproxy.net / gh-proxy / ghfast / 直连 GitHub）；
 3. 确定安装目录（指定优先，否则自动选非 C 盘）并检查剩余空间；
-4. 重新拉取目标版本的 `SHA256SUMS.txt`，下载 `vodka-win64.zip`（目录里已有同版本且哈希一致的包会跳过重复下载，旧版本残留会自动删掉重下），**比对 SHA-256 后**才解压；
+4. 取摘要并准备发布包：先拉目标版本的 `SHA256SUMS.txt`（拉不到时用仓库内置 `packages\SHA256SUMS.txt`），然后按「仓库内置包 → 仓库 raw 内置包 → 上游发布页」顺序取包，目录里已有同版本且哈希一致的包会跳过，**比对 SHA-256 通过后**才解压；
 5. 调 `tools/get-runtimes-local.ps1` 装齐运行库：优先使用你刚解压出来的新版本自带的 `scripts\get-runtimes.ps1`（与安装的 VODKA 版本严格配套），仓库里随附的副本只在找不到它时兜底。当前装的是 D3D12 Agility 1.620.2、DLSS 310.9.16、DLSS RR 310.9.16、NVIDIA Reflex 2 Frame Warp 310.7（`nvngx_latewarp.dll`）、Streamline 2.14.16、MFG-Unlocker 1.7.3、FSR SDK 2.4.0、XeSS 3.0.2、SDL3 3.4.20，每个文件都按上游摘要 + Authenticode 签名校验（`-Full` 再补 DLSS INT8）；
 6. 修正启动器要求的 `LICENSE.txt`（SDL3）；
 7. 写启动器初始配置：**只写界面语言（默认中文）和 `larpExe` 本体路径，`gameDir` 一律留空**，并把 Data / Cache 目录指向 `<安装目录>\data` 与 `<安装目录>\cache`。
+
+---
+
+## 仓库内置安装包（`packages/`）
+
+仓库里直接放了一份上游最新完整安装包，克隆后不必联网下载 28 MB：
+
+| 文件 | 说明 |
+| --- | --- |
+| `packages\vodka-win64-v0.9.2.zip` | 上游 `vodka-v0.9.2` 的 `vodka-win64.zip` 原样副本，28,463,785 字节，SHA-256 `8661734D7297ECF32F295C882F81F193D0ED5B208AA2A840608133D46A92FB3C` |
+| `packages\SHA256SUMS.txt` | 上面这个包的摘要（同时列出上游原名 `vodka-win64.zip` 与仓库文件名 `vodka-win64-v0.9.2.zip`，两种写法都能匹配） |
+
+行为约定：
+
+- 包名必须带 tag：`vodka-win64-<tag>.zip`；安装脚本按目标版本精确匹配，**不会**拿旧包冒充新版本（`-Version v0.9.1` 时找不到 `vodka-win64-v0.9.1.zip` 就自动回上游下载）；
+- 内置包只是「省流量 / 断网也能装」的加速来源，**不取代校验**：摘要优先取上游 `SHA256SUMS.txt`，取不到才用仓库内的；两者都拿不到就中止，不会盲装；
+- 第一次进游戏的着色器编译等行为不变，包内容和上游完全一致（未做任何改动或塞任何东西）。
+
+上游发新版本时同步：把新的 `vodka-win64-<新tag>.zip` 放进 `packages\`，更新 `packages\SHA256SUMS.txt` 的两行哈希，提交即可；旧包可以删掉（脚本不依赖旧包）。
 
 ---
 
@@ -200,6 +222,6 @@ NOTICE.md                       第三方组件与许可说明
 
 ## English
 
-One-command installer for VODKA on Windows x64. **By default every run installs the latest stable release from the mirrored release page `https://git.gtahub.st/AlphaJack/vodka_backup/releases`**: it asks `/api/v1/repos/AlphaJack/vodka_backup/releases/latest` for the newest tag (falling back to parsing the `/releases` page) and then downloads `vodka-win64.zip` plus `SHA256SUMS.txt` from `https://git.gtahub.st/AlphaJack/vodka_backup/releases/download/<tag>/`, verifying the exact SHA-256. `vodka.build`, `download.vodka.build`, `git.vodka.build` and GitHub release pages are no longer used for VODKA itself. Asset downloads 302 to the `lucia.st` distribution node, and the site sits behind Cloudflare that drops plain curl user agents, so every request carries a browser UA. Pass `-Version vX.Y.Z` to pin a version. No binaries are hosted here — everything is fetched from the upstream mirror. Runtime installation uses the `scripts\get-runtimes.ps1` shipped inside the freshly extracted release itself, so it always matches the installed VODKA version (the bundled copy is only a fallback); `-Mirror` only affects those GitHub-hosted runtime downloads. Use `-Insecure` only if a local TLS-intercepting proxy (Watt Toolkit, etc.) breaks certificate validation.
+One-command installer for VODKA on Windows x64. **By default every run installs the latest stable release from the mirrored release page `https://git.gtahub.st/AlphaJack/vodka_backup/releases`**: it asks `/api/v1/repos/AlphaJack/vodka_backup/releases/latest` for the newest tag (falling back to parsing the `/releases` page) and then downloads `vodka-win64.zip` plus `SHA256SUMS.txt` from `https://git.gtahub.st/AlphaJack/vodka_backup/releases/download/<tag>/`, verifying the exact SHA-256. `vodka.build`, `download.vodka.build`, `git.vodka.build` and GitHub release pages are no longer used for VODKA itself. Asset downloads 302 to the `lucia.st` distribution node, and the site sits behind Cloudflare that drops plain curl user agents, so every request carries a browser UA. Pass `-Version vX.Y.Z` to pin a version. **The repo ships the latest package itself** as `packages\vodka-win64-<tag>.zip` (currently `vodka-win64-v0.9.2.zip`, SHA-256 `8661734D…FB3C`, byte-identical to upstream) plus `packages\SHA256SUMS.txt`; the installer uses that copy first and only falls back to the mirror when it is missing or fails verification. No game files are hosted here. Runtime installation uses the `scripts\get-runtimes.ps1` shipped inside the freshly extracted release itself, so it always matches the installed VODKA version (the bundled copy is only a fallback); `-Mirror` only affects those GitHub-hosted runtime downloads. Use `-Insecure` only if a local TLS-intercepting proxy (Watt Toolkit, etc.) breaks certificate validation.
 
 The installer never sets a game path: it only seeds the launcher config with `language` (default `zh-CN`), `paths.larpExe`, and both `paths.dataDir` / `paths.cacheDir` pointing inside the install directory (`<install>\data`, `<install>\cache`) so saves and the multi-GB shader cache stay off the system drive. `-KeepDefaultDataDirs` keeps the launcher defaults instead. `-LauncherLanguage en-US` switches the UI to English, `-ResetGameDir` clears a remembered folder, `-SkipLauncherConfig` leaves the config untouched. You must own a legitimate copy of the game; no game files are provided.

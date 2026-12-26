@@ -1,7 +1,11 @@
-# 本仓库不含任何二进制；安装产物与下载缓存一律不入库
+# 安装产物与下载缓存不入库（packages\ 里的发布包是刻意入库的，见 README）
 vodka-win64.zip
 SHA256SUMS.txt
 *.exe
 *.dll
 *.log
 VODKA/
+
+# 例外：仓库自带的完整安装包与其摘要清单
+!packages/*.zip
+!packages/SHA256SUMS.txt

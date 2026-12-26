@@ -270,10 +270,46 @@ Write-Step "下载 VODKA $Version"
 # 摘要清单每次都重新拉取：目录里可能留着旧版本的 SHA256SUMS.txt，沿用会导致对不上。
 # 先删再下（不能用断点续传：新旧清单可能恰好同长度，curl -C - 会以为已下完而跳过）
 Remove-Item $sums -Force -ErrorAction SilentlyContinue
-Invoke-Download -Url "$BaseUrl/SHA256SUMS.txt" -OutFile $sums
-$expected = ((Get-Content $sums | Select-String -Pattern 'vodka-win64\.zip' | Select-Object -First 1) -split '\s+')[0]
-if (-not $expected) { throw 'SHA256SUMS.txt 里没有 vodka-win64.zip 的摘要。' }
-$expected = $expected.ToUpper()
+
+function Get-ExpectedHash {
+    param([string]$SumFile)
+    if (-not (Test-Path -LiteralPath $SumFile)) { return $null }
+    $line = Get-Content -LiteralPath $SumFile | Select-String -Pattern 'vodka-win64[^\s]*\.zip' | Select-Object -First 1
+    if (-not $line) { return $null }
+    return (($line.Line -split '\s+')[0]).ToUpper()
+}
+
+# 摘要来源：上游发布页优先；上游清单拿不到时，用仓库内置 packages\SHA256SUMS.txt
+$expected = $null
+try {
+    Invoke-Download -Url "$BaseUrl/SHA256SUMS.txt" -OutFile $sums -TimeoutSec 120
+    $expected = Get-ExpectedHash $sums
+    if ($expected) { Write-Ok '已取得上游 SHA256SUMS.txt' }
+}
+catch {
+    Write-Warn ('上游摘要清单下载失败：' + $_.Exception.Message)
+}
+if (-not $expected -and $PSScriptRoot) {
+    $localSums = Join-Path $PSScriptRoot 'packages\SHA256SUMS.txt'
+    if (Test-Path -LiteralPath $localSums) {
+        Copy-Item -LiteralPath $localSums -Destination $sums -Force
+        $expected = Get-ExpectedHash $sums
+        if ($expected) { Write-Ok '已改用仓库内置 packages\SHA256SUMS.txt' }
+    }
+}
+if (-not $expected) { throw '拿不到 vodka-win64.zip 的 SHA-256 摘要（上游清单与仓库内置清单都不可用），为安全起见中止。' }
+
+# 发布包候选来源（按顺序试，任何一步校验通过即用）：
+#   1) 仓库内置 packages\vodka-win64-<tag>.zip（克隆仓库时存在，免下载）
+#   2) 仓库 master 上的同名内置包（iwr | iex 场景，走运行库镜像通道加速）
+#   3) 上游发布页 /releases/download/<tag>/vodka-win64.zip
+$repoRawBase = 'https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/packages'
+$localPkg = $null
+if ($PSScriptRoot) {
+    $cand = Join-Path $PSScriptRoot ('packages\vodka-win64-' + $Version + '.zip')
+    if (Test-Path -LiteralPath $cand) { $localPkg = $cand }
+}
+
 $archiveOk = $false
 if (Test-Path $archive) {
     $current = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
@@ -283,6 +319,35 @@ if (Test-Path $archive) {
         Remove-Item $archive -Force -ErrorAction SilentlyContinue
     }
 }
+
+if (-not $archiveOk) {
+    if ($localPkg) {
+        Write-Ok ('使用仓库内置安装包：' + (Split-Path $localPkg -Leaf))
+        Copy-Item -LiteralPath $localPkg -Destination $archive -Force
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -eq $expected) { $archiveOk = $true }
+        else { Write-Warn '仓库内置包与摘要不符，丢弃并改走上游下载'; Remove-Item $archive -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+if (-not $archiveOk) {
+    # 仓库 raw 上的内置包（有镜像就顺带试试镜像）
+    $rawUrl = "$repoRawBase/vodka-win64-$Version.zip"
+    $rawCandidates = @()
+    if ($mirror) { $rawCandidates += ($mirror + $rawUrl) }
+    $rawCandidates += $rawUrl
+    foreach ($c in $rawCandidates) {
+        try {
+            Invoke-Download -Url $c -OutFile $archive -TimeoutSec 900
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -eq $expected) {
+                $archiveOk = $true; Write-Ok ('已从仓库内置包获取：' + $c); break
+            }
+            Write-Warn '仓库内置包校验不符，改走上游发布页'
+        }
+        catch { Write-Warn ('仓库内置包不可用（' + $_.Exception.Message + '），改走上游发布页') }
+        Remove-Item $archive -Force -ErrorAction SilentlyContinue
+    }
+}
+
 if (-not $archiveOk) {
     Invoke-Download -Url "$BaseUrl/vodka-win64.zip" -OutFile $archive
 }
