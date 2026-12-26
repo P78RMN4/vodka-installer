@@ -6,6 +6,7 @@ SHA256SUMS.txt
 *.log
 VODKA/
 
-# 例外：仓库自带的完整安装包与其摘要清单
+# 例外：仓库自带的完整安装包、GPL 对应源码包与其摘要清单
 !packages/*.zip
 !packages/SHA256SUMS.txt
+!packages/source/*.tar.gz

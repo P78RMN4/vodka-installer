@@ -80,7 +80,10 @@ cd vodka-installer
 | 文件 | 说明 |
 | --- | --- |
 | `packages\vodka-win64-v0.9.2.zip` | 上游 `vodka-v0.9.2` 的 `vodka-win64.zip` 原样副本，28,463,785 字节，SHA-256 `8661734D7297ECF32F295C882F81F193D0ED5B208AA2A840608133D46A92FB3C` |
-| `packages\SHA256SUMS.txt` | 上面这个包的摘要（同时列出上游原名 `vodka-win64.zip` 与仓库文件名 `vodka-win64-v0.9.2.zip`，两种写法都能匹配） |
+| `packages\source\vodka-v0.9.2-source.tar.gz` | 同一版本对应的**完整源码包**（GPLv3 对应源码），23,444,373 字节，SHA-256 `FB9EC2747B4FDEF355711D056BC3E4EB3B2E4DF3E07F36AB9C173788A53925C9`；解包后是 `git.vodka.build--skuza--vodka/` 源码树（1,718 个文件，含 `Cargo.toml`、`src/`、`LICENSE`、`scripts/get-runtimes.ps1`） |
+| `packages\SHA256SUMS.txt` | 上面两个包的摘要（安装包同时列出上游原名 `vodka-win64.zip` 与仓库文件名 `vodka-win64-v0.9.2.zip`，两种写法都能匹配） |
+
+> 源码包只是为满足 GPLv3 §6（分发二进制须同时提供对应源码），安装脚本**不会**下载或解压它，也不参与安装流程。
 
 行为约定：
 
@@ -88,7 +91,7 @@ cd vodka-installer
 - 内置包只是「省流量 / 断网也能装」的加速来源，**不取代校验**：摘要优先取上游 `SHA256SUMS.txt`，取不到才用仓库内的；两者都拿不到就中止，不会盲装；
 - 第一次进游戏的着色器编译等行为不变，包内容和上游完全一致（未做任何改动或塞任何东西）。
 
-上游发新版本时同步：把新的 `vodka-win64-<新tag>.zip` 放进 `packages\`，更新 `packages\SHA256SUMS.txt` 的两行哈希，提交即可；旧包可以删掉（脚本不依赖旧包）。
+上游发新版本时同步：把新的 `vodka-win64-<新tag>.zip` 与对应的 `vodka-v<新tag>-source.tar.gz` 放进 `packages\`（源码放 `packages\source\`），更新 `packages\SHA256SUMS.txt` 的哈希行，提交即可；旧包可以删掉（脚本不依赖旧包，源码包只影响 GPL 合规）。
 
 ---
 
