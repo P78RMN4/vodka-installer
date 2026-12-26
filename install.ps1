@@ -330,7 +330,22 @@ if (-not $archiveOk) {
 }
 
 if (-not $archiveOk) {
-    # 仓库 raw 上的内置包（有镜像就顺带试试镜像）
+    # 上游发布页（首选下载源，含 302 → lucia.st）
+    try {
+        Invoke-Download -Url "$BaseUrl/vodka-win64.zip" -OutFile $archive -TimeoutSec 900
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -eq $expected) { $archiveOk = $true }
+        else {
+            Write-Warn '上游发布页的包与摘要不符，丢弃'
+            Remove-Item $archive -Force -ErrorAction SilentlyContinue
+        }
+    }
+    catch {
+        Write-Warn ('上游发布页下载失败：' + $_.Exception.Message)
+    }
+}
+
+if (-not $archiveOk) {
+    # 最后兜底：仓库 master 上的同名内置包（适合上游站被墙/换证时；走运行库镜像通道加速）
     $rawUrl = "$repoRawBase/vodka-win64-$Version.zip"
     $rawCandidates = @()
     if ($mirror) { $rawCandidates += ($mirror + $rawUrl) }
@@ -341,15 +356,14 @@ if (-not $archiveOk) {
             if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -eq $expected) {
                 $archiveOk = $true; Write-Ok ('已从仓库内置包获取：' + $c); break
             }
-            Write-Warn '仓库内置包校验不符，改走上游发布页'
+            Write-Warn '仓库内置包校验不符'
         }
-        catch { Write-Warn ('仓库内置包不可用（' + $_.Exception.Message + '），改走上游发布页') }
+        catch { Write-Warn ('仓库内置包不可用：' + $_.Exception.Message) }
         Remove-Item $archive -Force -ErrorAction SilentlyContinue
     }
 }
-
 if (-not $archiveOk) {
-    Invoke-Download -Url "$BaseUrl/vodka-win64.zip" -OutFile $archive
+    throw "拿不到可校验的发布包：上游发布页与仓库内置包都失败或摘要不符（期望 $expected）。请检查网络后重试。"
 }
 $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
 if ($actual -ne $expected) {

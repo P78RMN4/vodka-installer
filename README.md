@@ -22,7 +22,7 @@ iwr -useb https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/insta
 
 - 每次运行都先从 `https://git.gtahub.st/api/v1/repos/AlphaJack/vodka_backup/releases/latest` 取最新 tag（接口失败时解析 `https://git.gtahub.st/AlphaJack/vodka_backup/releases` 页面里第一个 `/releases/tag/<tag>` 兜底）；
 - 然后只从该 tag 的发布目录下载同一版本的清单与安装包：`https://git.gtahub.st/AlphaJack/vodka_backup/releases/download/<tag>/SHA256SUMS.txt` 与 `.../vodka-win64.zip`；
-- 落盘顺序（每一份都按 SHA-256 校验，不符就丢弃换下一个）：① 仓库内置 `packages\vodka-win64-<tag>.zip` → ② 仓库 master 上的同名内置包（`iwr | iex` 场景，走运行库镜像通道）→ ③ 上游发布页下载；
+- 落盘顺序（每一份都按 SHA-256 校验，不符就丢弃换下一个）：① 仓库内置 `packages\vodka-win64-<tag>.zip` → ② 上游发布页下载 → ③ 仓库 master 上的同名内置包（上游站被墙/换证时的最后兜底，可走运行库镜像通道）；
 - 站点的文件下载会 302 到 `lucia.st` 分发节点，脚本自动跟随；该站有 Cloudflare 防护，**curl 默认 UA 会被直接掐断**，脚本对所有请求都带浏览器 UA；
 - 不再请求任何其它发布源（`vodka.build`、`download.vodka.build`、`git.vodka.build`、GitHub releases）来解析或下载 VODKA 本体；
 - 运行库仍在 GitHub 下载，镜像候选仅用于加速这些 GitHub 链接（ghproxy.net → gh-proxy → ghfast → 直连 GitHub），不依赖有匿名限流（60 次/小时）的 `api.github.com`；
