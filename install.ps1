@@ -1,14 +1,14 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    VODKA 一键安装脚本（Windows x64）：下载官方发布包 → 校验 → 解压 → 装齐运行库。
+    VODKA（Vodka Continued）一键安装脚本（Windows x64）：下载上游发布包 → 校验 → 解压 → 装齐运行库。
 
 .DESCRIPTION
-    本仓库不打包任何二进制、不包含任何游戏文件，只提供自动化脚本。
-    所有文件都从上游官方地址下载，并按上游固定的 SHA-256 摘要逐一校验后才写入磁盘。
+    本仓库不打包任何游戏文件，只提供自动化脚本与上游原样发布包。
+    下载的文件按上游发布的 SHA-256 摘要逐一校验后才写入磁盘。
     默认安装上游当前最新正式版（-Version latest）：每次运行都只从 gtahub 的
-    AlphaJack/vodka_backup 发布页取最新 tag，再下载该 tag 下的发布包并校验摘要；
-    也可用 -Version vX.Y.Z 锁定某个版本。
+    ClemEsBot1/vodka-continued 发布页取最新 tag，再下载该 tag 下的发布包并校验摘要；
+    也可用 -Version 锁定某个版本（写完整 tag 如 vodka-continued-1.1.3，或只写 1.1.3）。
     装完会写启动器初始配置：界面语言（默认中文）、本体路径，以及把 Data / Cache 目录
     指向安装目录下的 data\ 与 cache\（默认行为，可用 -KeepDefaultDataDirs 关掉）；
     游戏目录一律留空，由用户首次启动时自己添加。
@@ -19,7 +19,7 @@
 
 .EXAMPLE
     # 锁定某个版本（不想被自动升级时）
-    .\install.ps1 -Version v0.9.2
+    .\install.ps1 -Version vodka-continued-1.1.3
 
 .EXAMPLE
     # 指定目录 + 指定运行库 GitHub 镜像 + 本机有 TLS 拦截（如 Watt Toolkit）时加 -Insecure
@@ -34,8 +34,9 @@
     .\install.ps1 -KeepDefaultDataDirs
 
 .NOTES
-    VODKA 由 skuza 发布（GPL-3.0-or-later）；本脚本的下载来源是 gtahub 上的镜像仓库
-    https://git.gtahub.st/AlphaJack/vodka_backup/releases
+    Vodka Continued 是 skuza 原 VODKA 停止后的社区续作（GPL-3.0-or-later）；
+    本脚本的下载来源是 gtahub 上的官方仓库
+    https://git.gtahub.st/ClemEsBot1/vodka-continued/releases
     本脚本仅为安装器，与上述项目均无隶属关系。
 #>
 [CmdletBinding()]
@@ -60,9 +61,13 @@ if ($Full -and $Components -notcontains 'DLSSINT8') { $Components = $Components 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $UpstreamHost = 'https://git.gtahub.st'
-$UpstreamRepo = 'AlphaJack/vodka_backup'
+$UpstreamRepo = 'ClemEsBot1/vodka-continued'
 $UpstreamReleases = "$UpstreamHost/$UpstreamRepo/releases"          # 发布页：/releases，资产：/releases/download/<tag>/<文件名>
 $UpstreamApi = "$UpstreamHost/api/v1/repos/$UpstreamRepo"
+$AssetName = 'vodka-continued-win64.zip'                            # 上游发布包文件名
+$ExeName = 'vodka-continued.exe'                                    # 解压后应存在的本体
+$LauncherExeName = 'vodka-continued-launcher.exe'
+$TagPrefix = 'vodka-continued-'                                     # 上游 tag 形如 vodka-continued-1.1.3
 # 该站点由 Cloudflare 防护，UA 像 curl 的请求会被直接掐断（Empty reply / 52），必须带浏览器 UA
 $UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 $SelfRawBase = 'https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/tools'
@@ -124,10 +129,10 @@ function Invoke-Download {
 }
 
 # ---------- 解析版本与下载通道 ----------
-# 下载来源只有一个：https://git.gtahub.st/AlphaJack/vodka_backup/releases
-#   最新 tag：GET /api/v1/repos/AlphaJack/vodka_backup/releases/latest → tag_name
+# 下载来源只有一个：https://git.gtahub.st/ClemEsBot1/vodka-continued/releases
+#   最新 tag：GET /api/v1/repos/ClemEsBot1/vodka-continued/releases/latest → tag_name
 #             （兜底：解析 /releases 页面里第一个 /releases/tag/<tag>）
-#   文件：    /releases/download/<tag>/vodka-win64.zip 与同目录 SHA256SUMS.txt
+#   文件：    /releases/download/<tag>/vodka-continued-win64.zip 与同目录 SHA256SUMS.txt
 function Get-RemoteFinalUrl {
     param([string]$Url, [int]$TimeoutSec = 30)
     if ($curl) {
@@ -186,10 +191,17 @@ $autoVersion = (-not $Version) -or ($Version -eq 'latest')
 if ($autoVersion) {
     Write-Step "解析上游最新版本（$UpstreamReleases）"
     $tag = Get-LatestUpstreamTag
-    if (-not $tag) { throw "无法从 $UpstreamReleases 取到最新版本号。请检查网络，或用 -Version vX.Y.Z 手动指定版本。" }
+    if (-not $tag) { throw "无法从 $UpstreamReleases 取到最新版本号。请检查网络，或用 -Version <tag> 手动指定版本。" }
     $Version = $tag
     Write-Ok "上游最新正式版：$Version（来源：$UpstreamRepo 发布页）"
 }
+
+# 版本写法归一：允许写 1.1.3 / v1.1.3 / vodka-continued-1.1.3，统一成上游 tag
+$Version = ([string]$Version).Trim()
+if ($Version -notmatch ('^' + [regex]::Escape($TagPrefix))) {
+    $Version = $TagPrefix + $Version.TrimStart('v', 'V')
+}
+$ShortVersion = $Version.Substring($TagPrefix.Length)   # 例如 1.1.3（用于仓库内置包文件名）
 
 function Resolve-Mirror {
     # 该镜像只用于运行库的 GitHub 下载（dlss / Streamline / FSR / XeSS 等），VODKA 本体走 gtahub 发布页
@@ -220,7 +232,7 @@ catch {
 }
 $officialLabel = "$UpstreamRepo 发布页（gtahub）"
 Write-Ok "来源：$officialLabel，目标版本：$Version"
-Write-Ok "发布包地址：$BaseUrl/vodka-win64.zip"
+Write-Ok "发布包地址：$BaseUrl/$AssetName"
 if ($BindMirror) { $mirror = $Mirror }
 elseif ($SkipRuntimes) { $mirror = '' }
 else { $mirror = Resolve-Mirror }
@@ -263,10 +275,10 @@ if ($vol) {
 
 # ---------- 下载发布包 ----------
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-$archive = Join-Path $InstallDir 'vodka-win64.zip'
+$archive = Join-Path $InstallDir $AssetName
 $sums = Join-Path $InstallDir 'SHA256SUMS.txt'
 
-Write-Step "下载 VODKA $Version"
+Write-Step "下载 VODKA（Vodka Continued）$Version"
 # 摘要清单每次都重新拉取：目录里可能留着旧版本的 SHA256SUMS.txt，沿用会导致对不上。
 # 先删再下（不能用断点续传：新旧清单可能恰好同长度，curl -C - 会以为已下完而跳过）
 Remove-Item $sums -Force -ErrorAction SilentlyContinue
@@ -274,7 +286,11 @@ Remove-Item $sums -Force -ErrorAction SilentlyContinue
 function Get-ExpectedHash {
     param([string]$SumFile)
     if (-not (Test-Path -LiteralPath $SumFile)) { return $null }
-    $line = Get-Content -LiteralPath $SumFile | Select-String -Pattern 'vodka-win64[^\s]*\.zip' | Select-Object -First 1
+    $line = Get-Content -LiteralPath $SumFile | Select-String -Pattern ([regex]::Escape($AssetName)) | Select-Object -First 1
+    if (-not $line) {
+        # 兼容仓库内置清单里带版本号的文件名（vodka-continued-win64-1.1.3.zip）
+        $line = Get-Content -LiteralPath $SumFile | Select-String -Pattern 'vodka-continued-win64[^\s]*\.zip' | Select-Object -First 1
+    }
     if (-not $line) { return $null }
     return (($line.Line -split '\s+')[0]).ToUpper()
 }
@@ -297,16 +313,16 @@ if (-not $expected -and $PSScriptRoot) {
         if ($expected) { Write-Ok '已改用仓库内置 packages\SHA256SUMS.txt' }
     }
 }
-if (-not $expected) { throw '拿不到 vodka-win64.zip 的 SHA-256 摘要（上游清单与仓库内置清单都不可用），为安全起见中止。' }
+if (-not $expected) { throw "拿不到 $AssetName 的 SHA-256 摘要（上游清单与仓库内置清单都不可用），为安全起见中止。" }
 
 # 发布包候选来源（按顺序试，任何一步校验通过即用）：
-#   1) 仓库内置 packages\vodka-win64-<tag>.zip（克隆仓库时存在，免下载）
+#   1) 仓库内置 packages\vodka-continued-win64-<短版本>.zip（克隆仓库时存在，免下载）
 #   2) 仓库 master 上的同名内置包（iwr | iex 场景，走运行库镜像通道加速）
-#   3) 上游发布页 /releases/download/<tag>/vodka-win64.zip
+#   3) 上游发布页 /releases/download/<tag>/vodka-continued-win64.zip
 $repoRawBase = 'https://raw.githubusercontent.com/P78RMN4/vodka-installer/master/packages'
 $localPkg = $null
 if ($PSScriptRoot) {
-    $cand = Join-Path $PSScriptRoot ('packages\vodka-win64-' + $Version + '.zip')
+    $cand = Join-Path $PSScriptRoot ('packages\vodka-continued-win64-' + $ShortVersion + '.zip')
     if (Test-Path -LiteralPath $cand) { $localPkg = $cand }
 }
 
@@ -332,7 +348,7 @@ if (-not $archiveOk) {
 if (-not $archiveOk) {
     # 上游发布页（首选下载源，含 302 → lucia.st）
     try {
-        Invoke-Download -Url "$BaseUrl/vodka-win64.zip" -OutFile $archive -TimeoutSec 900
+        Invoke-Download -Url "$BaseUrl/$AssetName" -OutFile $archive -TimeoutSec 900
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -eq $expected) { $archiveOk = $true }
         else {
             Write-Warn '上游发布页的包与摘要不符，丢弃'
@@ -346,7 +362,7 @@ if (-not $archiveOk) {
 
 if (-not $archiveOk) {
     # 最后兜底：仓库 master 上的同名内置包（适合上游站被墙/换证时；走运行库镜像通道加速）
-    $rawUrl = "$repoRawBase/vodka-win64-$Version.zip"
+    $rawUrl = "$repoRawBase/vodka-continued-win64-$ShortVersion.zip"
     $rawCandidates = @()
     if ($mirror) { $rawCandidates += ($mirror + $rawUrl) }
     $rawCandidates += $rawUrl
@@ -374,8 +390,21 @@ Write-Ok "SHA-256 校验通过 $actual"
 
 Write-Step "解压到 $InstallDir"
 Expand-Archive -LiteralPath $archive -DestinationPath $InstallDir -Force
-if (-not (Test-Path (Join-Path $InstallDir 'vodka.exe'))) { throw '解压后找不到 vodka.exe。' }
-Write-Ok 'vodka.exe / vodka-launcher.exe 就位'
+if (-not (Test-Path (Join-Path $InstallDir $ExeName))) { throw "解压后找不到 $ExeName。" }
+Write-Ok "$ExeName / $LauncherExeName 就位"
+
+# 旧版 VODKA 的可执行文件名是 vodka.exe / vodka-launcher.exe；官方升级说明要求删掉它们，
+# 避免误点到旧程序或第三方工具盯错进程（数据、mods、运行库都不受影响）。
+foreach ($oldName in @('vodka.exe', 'vodka-launcher.exe')) {
+    $oldPath = Join-Path $InstallDir $oldName
+    if (Test-Path -LiteralPath $oldPath) {
+        try {
+            Remove-Item -LiteralPath $oldPath -Force -ErrorAction Stop
+            Write-Ok "已清理旧版程序：$oldName"
+        }
+        catch { Write-Warn "旧版程序 $oldName 删除失败（可能正在运行），请手动删除：$oldPath" }
+    }
+}
 
 # ---------- 运行库 ----------
 if ($SkipRuntimes) {
@@ -436,28 +465,29 @@ else {
     New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     if (Test-Path $cfgPath) {
-        # 已有配置：只改 language / dataDir / cacheDir（和按需清空 gameDir），其余字段一律不动
+        # 已有配置：只改 language / larpExe / dataDir / cacheDir（和按需清空 gameDir），其余字段一律不动
         try { $cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json }
         catch { throw "现有启动器配置无法解析，请先备份或删除：$cfgPath" }
         Set-JsonProp -Object $cfg -Name 'language' -Value $LauncherLanguage
         if ($cfg.PSObject.Properties.Name -notcontains 'paths' -or -not $cfg.paths) {
             Set-JsonProp -Object $cfg -Name 'paths' -Value ([pscustomobject]@{})
         }
+        Set-JsonProp -Object $cfg.paths -Name 'larpExe' -Value (Join-Path $InstallDir $ExeName)
         Set-JsonProp -Object $cfg.paths -Name 'dataDir' -Value $seedDataDir
         Set-JsonProp -Object $cfg.paths -Name 'cacheDir' -Value $seedCacheDir
         if ($ResetGameDir) { Set-JsonProp -Object $cfg.paths -Name 'gameDir' -Value '' }
         [IO.File]::WriteAllText($cfgPath, ($cfg | ConvertTo-Json -Depth 20), $utf8)
         $tail = if ($ResetGameDir) { 'gameDir 已清空' } else { '保留原有游戏目录' }
-        Write-Ok "已更新现有配置：language=$LauncherLanguage，$tail"
+        Write-Ok "已更新现有配置：language=$LauncherLanguage，larpExe=$ExeName，$tail"
     }
     else {
         $seed = [pscustomobject]@{
             language = $LauncherLanguage
             paths    = [pscustomobject]@{
-                gameDir  = ''                                  # 留空 = 由用户首次启动时手动选择
-                larpExe  = (Join-Path $InstallDir 'vodka.exe') # 只告诉启动器本体在哪，不涉及游戏
-                dataDir  = $seedDataDir                        # 存档/设置落在安装目录里
-                cacheDir = $seedCacheDir                       # 着色器与管线缓存落在安装目录里
+                gameDir  = ''                                                        # 留空 = 由用户首次启动时手动选择
+                larpExe  = (Join-Path $InstallDir $ExeName)                         # 只告诉启动器本体在哪，不涉及游戏
+                dataDir  = $seedDataDir                                              # 存档/设置落在安装目录里
+                cacheDir = $seedCacheDir                                             # 着色器与管线缓存落在安装目录里
             }
         }
         [IO.File]::WriteAllText($cfgPath, ($seed | ConvertTo-Json -Depth 5), $utf8)
@@ -487,7 +517,7 @@ else {
 
 Write-Step '完成'
 Write-Host @"
-VODKA 版本：$Version$(if($autoVersion){'（gtahub 发布页最新正式版）'}else{'（手动指定）'})
+VODKA（Vodka Continued）版本：$Version$(if($autoVersion){'（gtahub 发布页最新正式版）'}else{'（手动指定）'})
 下载来源：$UpstreamReleases（$officialLabel）
 安装位置：$InstallDir
 界面语言：$LauncherLanguage（配置：$env:APPDATA\app.skuza.vodka\launcher-config.json）
@@ -496,7 +526,7 @@ VODKA 版本：$Version$(if($autoVersion){'（gtahub 发布页最新正式版）
 游戏目录：未设置 —— 这次故意不替你填，由你自己在启动器里加。
 
 必须手动做的第一步（别跳过）：
-  1. 双击 $InstallDir\vodka-launcher.exe
+  1. 双击 $InstallDir\$LauncherExeName
      （一定要双击或从该目录启动；从别的目录用命令行拉起会立刻静默退出）
   2. 在开始界面点「选择目录 / 浏览」，指向你自己合法持有的游戏目录
      （该目录里要有 game_scarlett_master.exe）

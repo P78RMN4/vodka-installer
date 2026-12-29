@@ -1,5 +1,6 @@
 # 安装产物与下载缓存不入库（packages\ 里的发布包是刻意入库的，见 README）
 vodka-win64.zip
+vodka-continued-win64.zip
 SHA256SUMS.txt
 *.exe
 *.dll
