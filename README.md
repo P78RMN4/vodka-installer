@@ -74,6 +74,41 @@ cd vodka-installer
 
 ---
 
+## 安全与透明说明
+
+本仓库只有三个纯文本脚本（`install.ps1`、`tools/get-runtimes.ps1`、`tools/get-runtimes-local.ps1`）、一个上游原样发布包和文档，没有编译产物、混淆或加密内容。不想用一行管道命令的话，可以先把仓库克隆下来通读脚本再跑：
+
+```powershell
+git clone https://github.com/P78RMN4/vodka-installer.git
+cd vodka-installer
+notepad .\install.ps1                       # 先看再跑
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+### 脚本会访问的域名（全部）
+
+| 域名 | 用途 | 何时访问 |
+| --- | --- | --- |
+| `git.gtahub.st` | Vodka Continued 官方发布页：`/api/v1/repos/ClemEsBot1/vodka-continued/releases/latest` 取最新 tag、`/releases` 页面解析兜底、`SHA256SUMS.txt` 与 `vodka-continued-win64.zip` 下载 | 每次运行 |
+| `lucia.st` | 上游发布包的实际分发节点；**脚本不硬编码这个域名**，只是跟随 `git.gtahub.st` 下载链接的 HTTP 302 重定向 | 从上游发布页下载本体时 |
+| `raw.githubusercontent.com` | 本仓库自身：一行命令方式运行时取 `install.ps1`；临时拉 `tools\get-runtimes*.ps1` 引导脚本；仓库内置包作为最后兜底 | 一行命令运行 / 本地缺 `tools` 时 / 兜底 |
+| `github.com` | 运行库官方发布页：NVIDIA DLSS、Streamline、GPUOpen FidelityFX、Intel XeSS、SDL3、MFG-Unlocker、`skuza-oss/vodka-runtimes`、`sdli1995/dlssg_for_sm86`（仅 `-Full`）；以及镜像测速探针；GitHub 发布资产下载可能再 302 到 GitHub 自己的 CDN（`objects.githubusercontent.com` / `release-assets.githubusercontent.com`） | 安装运行库时 |
+| `api.nuget.org` | Microsoft Direct3D 12 Agility SDK 1.620.2 的 NuGet 包 | 安装运行库时 |
+| `ghproxy.net` / `gh-proxy.com` / `ghfast.top` | **可选**的 GitHub 下载加速前缀，只作用于 GitHub 域名（`github.com` / `raw.githubusercontent.com` 等）的链接，不代理 `git.gtahub.st`、`lucia.st` 或 `api.nuget.org`；默认自动测速选一个，可 `-Mirror` 指定或 `-Mirror ''` 直连 | 安装运行库时 |
+
+**不会访问**：`vodka.build`、`download.vodka.build`、`git.vodka.build`、`AlphaJack/vodka_backup`、GitHub Releases 页面（旧 VODKA 地址已全部移除），以及上游点名警告的假冒站 `vodkacontinued[.]com`。脚本也不调用 `api.github.com`。
+
+### 校验与行为边界
+
+- **发布包**：先取上游 `SHA256SUMS.txt`（取不到才用仓库内置 `packages\SHA256SUMS.txt`）；内置包、上游下载、raw 兜底，每一份都按 SHA-256 核对，不符就丢弃换下一个来源，全部不符则中止；
+- **运行库**：沿用上游 `scripts\get-runtimes.ps1` 的逐文件 SHA-256 + Authenticode 签名校验（默认不装无签名的 `dlssg_for_sm86`，`-Full` 才装）；
+- **写入范围**：安装目录（解压发布包与运行库；如存在旧版 `vodka.exe` / `vodka-launcher.exe` 则删除）、`%APPDATA%\app.skuza.vodka\launcher-config.json`（只改 `language`、`paths.larpExe`、`paths.dataDir`、`paths.cacheDir`，其余字段原样保留，`gameDir` 绝不代填）、`%TEMP%` 下的临时下载与引导脚本；
+- **不改**系统服务、计划任务、注册表启动项、防火墙、hosts 或系统证书；不安装常驻程序；无遥测、不上传任何数据；
+- **自行核对**：下载地址集中在 `install.ps1` 顶部 `$UpstreamHost` / `$UpstreamRepo` / `$SelfRawBase` / `$MirrorCandidates` 几行，运行时会逐条打印来源与 `SHA-256 校验通过 ...`；只想装主体可加 `-SkipRuntimes`；
+- **许可**：安装器脚本为 MIT（见 [`LICENSE`](LICENSE)）；`tools/get-runtimes.ps1` 来自 Vodka Continued 发布包，GPL-3.0-or-later；发布包本体 GPL-3.0-or-later。本仓库不提供任何游戏文件，使用者须自备合法持有的游戏副本。
+
+---
+
 ## 仓库内置安装包（`packages/`）
 
 | 文件 | 说明 |
@@ -220,10 +255,12 @@ Vodka Continued 官方只完整测试过一处配置（RTX 4070 SUPER / 12 GB）
 ## 文件说明
 
 ```text
-install.ps1                     一键安装器
-tools/get-runtimes.ps1          Vodka Continued 1.1.3 自带运行库脚本（原样分发，兜底副本；正常安装用的是发行包自带的 scripts\get-runtimes.ps1）
-tools/get-runtimes-local.ps1    镜像/证书适配包装：优先采用发行包自带脚本，临时打两处补丁后调用，校验逻辑不变
+install.ps1                     一键安装器（MIT）
+tools/get-runtimes.ps1          Vodka Continued 1.1.3 自带运行库脚本（原样分发，GPL-3.0-or-later；正常安装用的是发行包自带的 scripts\get-runtimes.ps1）
+tools/get-runtimes-local.ps1    镜像/证书适配包装：优先采用发行包自带脚本，临时打两处补丁后调用，校验逻辑不变（MIT）
+LICENSE                         安装器脚本的 MIT 许可（附 get-runtimes.ps1 的 GPL 说明）
 NOTICE.md                       第三方组件与许可说明
+packages/                       上游原样发布包 + 对应的 SHA256SUMS.txt
 ```
 
 ## 免责声明
@@ -232,6 +269,6 @@ NOTICE.md                       第三方组件与许可说明
 
 ## English
 
-One-command installer for VODKA / Vodka Continued on Windows x64. **By default every run installs the latest stable release from the official GTA HUB release page `https://git.gtahub.st/ClemEsBot1/vodka-continued/releases`**: it asks `/api/v1/repos/ClemEsBot1/vodka-continued/releases/latest` for the newest tag (falling back to parsing the `/releases` page) and then downloads `vodka-continued-win64.zip` plus `SHA256SUMS.txt` from `https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/<tag>/`, verifying the exact SHA-256. `vodka.build`, `download.vodka.build`, `git.vodka.build`, `AlphaJack/vodka_backup` and GitHub release pages are no longer used for the port itself. Asset downloads 302 to the `lucia.st` distribution node, and the site sits behind Cloudflare that drops plain curl user agents, so every request carries a browser UA. Pass `-Version vodka-continued-1.1.3` (or `-Version 1.1.3`) to pin a version. **The repo ships the latest package itself** as `packages\vodka-continued-win64-<version>.zip` (currently `vodka-continued-win64-1.1.3.zip`, SHA-256 `1354C980…C964`, byte-identical to upstream) plus `packages\SHA256SUMS.txt`; the installer uses that copy first and only falls back to the upstream release page when it is missing or fails verification. The GPL-3.0 corresponding source for that tag is the upstream archive `https://git.gtahub.st/ClemEsBot1/vodka-continued/archive/vodka-continued-1.1.3.tar.gz` (29,200,495 bytes). No game files are hosted here. Runtime installation uses the `scripts\get-runtimes.ps1` shipped inside the freshly extracted release itself, so it always matches the installed version (the bundled copy is only a fallback); `-Mirror` only affects those GitHub-hosted runtime downloads. Use `-Insecure` only if a local TLS-intercepting proxy (Watt Toolkit, etc.) breaks certificate validation.
+One-command installer for VODKA / Vodka Continued on Windows x64. **By default every run installs the latest stable release from the official GTA HUB release page `https://git.gtahub.st/ClemEsBot1/vodka-continued/releases`**: it asks `/api/v1/repos/ClemEsBot1/vodka-continued/releases/latest` for the newest tag (falling back to parsing the `/releases` page) and then downloads `vodka-continued-win64.zip` plus `SHA256SUMS.txt` from `https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/<tag>/`, verifying the exact SHA-256. `vodka.build`, `download.vodka.build`, `git.vodka.build`, `AlphaJack/vodka_backup` and GitHub release pages are no longer used for the port itself. Asset downloads 302 to the `lucia.st` distribution node, and the site sits behind Cloudflare that drops plain curl user agents, so every request carries a browser UA. Pass `-Version vodka-continued-1.1.3` (or `-Version 1.1.3`) to pin a version. **The repo ships the latest package itself** as `packages\vodka-continued-win64-<version>.zip` (currently `vodka-continued-win64-1.1.3.zip`, SHA-256 `1354C980…C964`, byte-identical to upstream) plus `packages\SHA256SUMS.txt`; the installer uses that copy first and only falls back to the upstream release page when it is missing or fails verification. The GPL-3.0 corresponding source for that tag is the upstream archive `https://git.gtahub.st/ClemEsBot1/vodka-continued/archive/vodka-continued-1.1.3.tar.gz` (29,200,495 bytes). No game files are hosted here. The complete list of hosts the scripts contact (`git.gtahub.st`, the `lucia.st` 302 target, `raw.githubusercontent.com` / `github.com`, `api.nuget.org`, optional `ghproxy.net` / `gh-proxy.com` / `ghfast.top` mirrors) and every file the installer writes are documented in the 「安全与透明说明」 section above; the scripts are plain text and can be reviewed before running. Runtime installation uses the `scripts\get-runtimes.ps1` shipped inside the freshly extracted release itself, so it always matches the installed version (the bundled copy is only a fallback); `-Mirror` only affects those GitHub-hosted runtime downloads. Use `-Insecure` only if a local TLS-intercepting proxy (Watt Toolkit, etc.) breaks certificate validation.
 
 The installer never sets a game path: it only seeds the launcher config with `language` (default `zh-CN`), `paths.larpExe` (pointing to `vodka-continued.exe`), and both `paths.dataDir` / `paths.cacheDir` pointing inside the install directory (`<install>\data`, `<install>\cache`) so saves and the multi-GB shader cache stay off the system drive. `-KeepDefaultDataDirs` keeps the launcher defaults instead. `-LauncherLanguage en-US` switches the UI to English, `-ResetGameDir` clears a remembered folder, `-SkipLauncherConfig` leaves the config untouched. Old `vodka.exe` / `vodka-launcher.exe` files left from the original port are removed after extraction. You must own a legitimate copy of the game; no game files are provided.

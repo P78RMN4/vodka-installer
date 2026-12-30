@@ -1,6 +1,7 @@
 # NOTICE — 第三方组件与许可
 
 本仓库只包含安装脚本，以及从上游官方发布页原样取回的一份发布包与对应源码包；安装脚本按上游固定摘要校验。
+安装器脚本 `install.ps1`、`tools/get-runtimes-local.ps1` 采用 MIT 许可（见 `LICENSE`）；脚本会访问的全部域名与写入范围见 README 的「安全与透明说明」。
 以下信息用于说明各组件来源与许可，便于二次分发时判断合规性。
 
 ## Vodka Continued（VODKA 社区续作）
